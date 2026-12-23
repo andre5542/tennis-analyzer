@@ -255,9 +255,7 @@ object Toss {
 
     /**
      * Colour first, where `ball.INCUMBENTS` has motion first so that its old numbers stand. The
-     * phone has none, and colour is the better reading where it sees the ball: it centres on this
-     * picture's ball, not on the ball of two pictures. On the drawn tosses of `make_test_clips.py`
-     * colour came within 1 cm at 25 fps and motion up to 19 cm off.
+     * phone has none, and colour sees the ball through the top of the toss, where nothing moves.
      */
     private val INCUMBENTS = listOf("colour", "motion")
 

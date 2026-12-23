@@ -30,7 +30,7 @@ class TossTest {
         val w = j["width"].asInt(); val h = j["height"].asInt(); val start = j["start"].asInt()
         val pictures = j["pictures"].asArray().map { p -> p.asString().let { s -> IntArray(s.length) { rgb.getValue(s[it]) } } }
         val gray = pictures.map { BallPixels.gray(it) }
-        same("motion", j["motion"], Toss.track(pictures.indices.drop(1).mapNotNull { BallPixels.moved(start + it, gray[it - 1], gray[it], w, h) }))
+        same("motion", j["motion"], Toss.track((1 until pictures.lastIndex).mapNotNull { BallPixels.moved(start + it, gray[it - 1], gray[it], gray[it + 1], w, h) }))
         val (all, moving) = Toss.coloured(pictures.flatMapIndexed { i, p -> BallPixels.coloured(start + i, p, w, h) }, pictures.size)
         same("colour", j["colour"], all)
         same("colour, still ones out", j["colour_still"], moving)

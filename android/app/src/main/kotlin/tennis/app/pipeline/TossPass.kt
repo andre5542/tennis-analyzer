@@ -27,8 +27,8 @@ object TossPass {
         val free = ArrayBlockingQueue<IntArray>(IN_HAND).apply { repeat(IN_HAND) { add(IntArray(w * rows)) } }
         val pool = Executors.newFixedThreadPool(IN_HAND - 1)
         val coloured = ArrayList<Future<List<BallPixels.Blob>>>()
-        var before = IntArray(w * rows)
-        var now = IntArray(w * rows)
+        // Grey copies of the last three pictures, oldest first.
+        val grey = ArrayDeque(List(3) { IntArray(w * rows) })
         var read = 0
         val moved = ArrayList<BallPixels.Blob>()
         val (plain, moving) = try {
@@ -36,10 +36,9 @@ object TossPass {
                 stop()
                 val px = free.take()
                 f.argb(0, 0, w, rows, px)
-                BallPixels.gray(px, now)
+                grey.addLast(BallPixels.gray(px, grey.removeFirst()))
                 coloured += pool.submit(Callable { try { BallPixels.coloured(frame, px, w, rows) } finally { free.add(px) } })
-                if (read++ > 0) BallPixels.moved(frame, before, now, w, rows)?.let(moved::add)
-                before = now.also { now = before }
+                if (++read > 2) BallPixels.moved(frame - 1, grey[0], grey[1], grey[2], w, rows)?.let(moved::add)
             }
             Toss.coloured(coloured.flatMap { it.get() }, read)
         } finally {

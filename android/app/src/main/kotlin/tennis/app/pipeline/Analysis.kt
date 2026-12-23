@@ -223,7 +223,9 @@ class Analysis(private val context: Context, private val store: SessionStore) {
 
     companion object {
         /** Bump when a change moves numbers, so history never compares across it (invariant 8). */
-        const val ALGO_VERSION = 2          // 2: the pose crop holds the hand at contact (MotionRoi.PAD)
+        // 2: the pose crop holds the hand at contact (MotionRoi.PAD). 3: the moving ball is no longer
+        // seen half a picture late (BallPixels.moved).
+        const val ALGO_VERSION = 3
 
         const val BEFORE_S = 2.5
         // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything
