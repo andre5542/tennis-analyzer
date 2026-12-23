@@ -454,6 +454,7 @@ pose_check.py    verify MediaPipe works; measure the audio offset
 inspect_serve.py dump a frame strip around any detection
 slowmo.py        per-serve slowed clips
 ballspeed.py     outgoing ball speed from the frames after contact
+soundspeed.py    trial: is the landing loud enough to time the serve by ear?
 outcomes.py      read the post-serve hand signal into an outcome
 correlate.py     which mechanics go with a faster ball
 framing.py       is the camera aimed to hold the toss, and what it costs
