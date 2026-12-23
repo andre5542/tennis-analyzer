@@ -747,7 +747,8 @@ def _pose_serves_fixtures() -> dict:
     """segment.serves_from_pose as the oracle, on wrist and nose heights only."""
     cases = []
 
-    def add(name, fps, wrist, note, right_handed=True, start_frame=0, ankles=True):
+    def add(name, fps, wrist, note, right_handed=True, start_frame=0, ankles=True,
+            elbow=None):
         n = len(wrist)
         xy = np.full((n, pose.N_LANDMARKS, 2), np.nan)
         hit, toss = ((pose.R_WRIST, pose.L_WRIST) if right_handed
@@ -755,6 +756,9 @@ def _pose_serves_fixtures() -> dict:
         xy[:, pose.NOSE] = (500.0, 300.0)
         xy[:, hit, 0] = 520.0
         xy[:, hit, 1] = wrist
+        if elbow is not None:
+            xy[:, pose.R_SHOULDER] = (500.0, 330.0)
+            xy[:, pose.R_ELBOW] = elbow
         # The tossing arm goes up in every case and must never count.
         xy[:, toss] = (480.0, 200.0)
         if ankles:
@@ -766,6 +770,7 @@ def _pose_serves_fixtures() -> dict:
             "name": name, "note": note, "fps": fps, "right_handed": right_handed,
             "start_frame": start_frame, "ankles": ankles,
             "wrist_y": [None if not np.isfinite(v) else float(v) for v in wrist],
+            "elbow": None if elbow is None else elbow.tolist(),
             "expected": [{"frame": c.frame, "time": c.time, "reach": c.reach,
                           "bottom_y": None if not np.isfinite(c.bottom_y) else c.bottom_y}
                          for c in got]})
@@ -787,6 +792,11 @@ def _pose_serves_fixtures() -> dict:
     add("left-handed", 25, swing(120, [70]), "watches the other arm", right_handed=False,
         start_frame=200)
     add("no-ankles", 30, swing(120, [60]), "no height to measure reach against", ankles=False)
+    # The elbow swings under the wrist as the arm opens, a little after the peak.
+    x = np.arange(120.0)
+    late = np.stack([620.0 - 22 * np.clip(x - 58, 0, 9), np.full(120, 230.0)], 1)
+    add("arm-opens-late", 60, swing(120, [60], width=16), "straightest near the peak",
+        elbow=late)
     add("never-up", 30, np.full(60, 600.0), "nothing overhead")
     return {"cases": cases}
 

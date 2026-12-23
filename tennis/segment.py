@@ -249,6 +249,14 @@ def select_serves(candidates: list[ServeCandidate], min_gap: float = 0.0,
 # arm going up. Seconds, so 25, 30 and 60 fps footage agree.
 POSE_OVERHEAD_MIN_S = 0.10
 
+# The wrist peaks before the ball is hit, with the racket still lying back
+# behind it: on the public side sample at 25 fps, one whole picture before, the
+# arm bent to 108 degrees. So contact is the picture where the arm is straightest
+# among those where the wrist is within this share of the player's height of its
+# peak. Over 24 takes of that serve, 5 readings each, that is the right picture
+# 120 times in 120 where the peak alone is never; from behind, nothing moves.
+CONTACT_DIP = 0.04
+
 
 def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
                      right_handed: bool = True, gap: float = CLUSTER_GAP,
@@ -262,15 +270,22 @@ def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
 
       1. Did a serve happen here?   -> the HITTING wrist went above the nose.
          The tossing arm goes up too, which is why it is not watched.
-      2. Which frame is contact?    -> the highest point of the hitting wrist
-         in that episode, the definition CLAUDE.md gives alongside the audio
-         transient ("Peak wrist speed is not contact").
+      2. Which frame is contact?    -> the straightest arm around the hitting
+         wrist's highest point in that episode (`CONTACT_DIP`).
 
     Episodes closer than `gap` seconds are one serve, the same quiet the audio
     path clusters on. Like the audio path this is tuned for recall: pass 2's
     gates (slow swing, overhead, visibility) still decide.
     """
-    from .pose import NOSE, L_WRIST, R_WRIST, L_ANKLE, R_ANKLE
+    from .pose import (NOSE, L_SHOULDER, R_SHOULDER, L_ELBOW, R_ELBOW, L_WRIST,
+                       R_WRIST, L_ANKLE, R_ANKLE)
+
+    sh, el, wr = ((R_SHOULDER, R_ELBOW, R_WRIST) if right_handed
+                  else (L_SHOULDER, L_ELBOW, L_WRIST))
+    upper, fore = xy[:, sh] - xy[:, el], xy[:, wr] - xy[:, el]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        bent = ((upper * fore).sum(axis=1)       # cosine: -1 is straight
+                / np.hypot(*upper.T) / np.hypot(*fore.T))
 
     wrist_y = xy[:, R_WRIST if right_handed else L_WRIST, 1]
     nose_y = xy[:, NOSE, 1]
@@ -307,7 +322,9 @@ def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
         rise = float(nose_y[k] - wrist_y[k])
         reach = rise / height if np.isfinite(height) and height > 1 else 0.0
         ankle = np.nanmax(xy[k, [L_ANKLE, R_ANKLE], 1])
-        frame = start_frame + k
+        near = [t for t in range(a, b) if np.isfinite(bent[t])
+                and wrist_y[t] <= wrist_y[k] + CONTACT_DIP * height]
+        frame = start_frame + (min(near, key=lambda t: bent[t]) if near else k)
         candidates.append(ServeCandidate(
             index=len(candidates) + 1, time=frame / fps, frame=frame,
             score=1.0, strength=0.0, hf_ratio=0.0, reach=reach,

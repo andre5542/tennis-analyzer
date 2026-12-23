@@ -19,6 +19,7 @@ on:
       - "pass2.py"
       - "tennis/pose.py"
       - "tennis/readings.py"
+      - "tennis/segment.py"
       - ".github/workflows/samples.yml"
   schedule:
     - cron: "17 6 * * 1"   # weekly, to notice a dead link or a broken stage

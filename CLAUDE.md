@@ -71,8 +71,10 @@ Segmentation and timing
   distance. It lives in `output/<stem>/offset.txt` and is read through
   `events.offset_for()`. After any change, check that the contact metrics got
   tighter. `checkcontact.py` can check it from the ball, side view only.
-- Peak wrist speed is not contact; it lands late. Contact is the highest point
-  of the hitting wrist, or the audio transient.
+- Peak wrist speed is not contact; it lands late. The wrist's highest point is
+  not either; it lands early, the racket still lying back. Contact is the audio
+  transient, or with no sound the straightest arm around that highest point
+  (`segment.CONTACT_DIP`).
 - A silent clip finds its serves from pose, and writes an offset of 0.
 
 Pose

@@ -165,7 +165,7 @@ def _serves_without_audio(info, args, out_dir: Path) -> list:
     offset = out_dir / "offset.txt"
     if not offset.exists():
         offset.write_text("0\n")
-        print("  contact is the wrist's highest point: offset.txt set to 0")
+        print("  contact is read off the arm: offset.txt set to 0")
     elif offset.read_text().strip() not in ("0", "0.0"):
         print(f"  ! offset.txt says {offset.read_text().strip()} on a clip "
               "with no audio; contact here comes from pose, so 0 is right")

@@ -1959,6 +1959,16 @@ def test_silent_clip_finds_serves_from_the_hitting_arm() -> None:
     check("candidate time is the contact frame in seconds",
           all(abs(c.time - c.frame / fps) < 1e-9 for c in found))
 
+    # The wrist peaks with the racket still behind; the ball is hit as the arm opens.
+    late = xy.copy()
+    k = contacts[0] - 1000
+    late[k + 1, 16, 1] = late[k, 16, 1] + 10
+    late[:, 12], late[:, 14] = (500.0, nose + 30), (560.0, nose - 40)
+    late[k + 1, 14] = (late[k + 1, 16] + late[k + 1, 12]) / 2
+    check("contact waits for the arm to open",
+          segment.serves_from_pose(late, fps, 1080, start_frame=1000)[0].frame
+          == contacts[0] + 1)
+
     only_toss, _ = _standing_pose(int(5 * fps), "side", fps=fps)
     only_toss[25:40, 15, 1] = nose - 120
     check("a raised tossing arm alone is not a serve",

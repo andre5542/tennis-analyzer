@@ -16,11 +16,16 @@ class CandidatesTest {
             val name = case["name"].asString()
             val rh = (case["right_handed"] as Json.Bool).value
             val wrist = case["wrist_y"].asDoubleArray()
+            val elbow = case["elbow"].takeIf { it != Json.Null }?.asDoubleMatrix()
             val xy = Array(wrist.size) { t ->
                 Array(Landmark.COUNT) { doubleArrayOf(Double.NaN, Double.NaN) }.also { row ->
                     row[Landmark.NOSE] = doubleArrayOf(500.0, 300.0)
                     row[if (rh) Landmark.R_WRIST else Landmark.L_WRIST] = doubleArrayOf(520.0, wrist[t])
                     row[if (rh) Landmark.L_WRIST else Landmark.R_WRIST] = doubleArrayOf(480.0, 200.0)
+                    if (elbow != null) {
+                        row[Landmark.R_SHOULDER] = doubleArrayOf(500.0, 330.0)
+                        row[Landmark.R_ELBOW] = elbow[t]
+                    }
                     if ((case["ankles"] as Json.Bool).value) {
                         row[Landmark.L_ANKLE] = doubleArrayOf(490.0, 800.0)
                         row[Landmark.R_ANKLE] = doubleArrayOf(510.0, 805.0)
