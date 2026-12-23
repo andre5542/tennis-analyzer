@@ -1,6 +1,8 @@
 package tennis.engine.metrics
 
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Port of `tennis/stats.py`: the one quartile estimator.
@@ -22,6 +24,14 @@ object Stats {
         // numpy's _lerp: switch form at t = 0.5 so the result is exact at both ends.
         return if (t >= 0.5) v[hi] - (v[hi] - v[lo]) * (1 - t) else v[lo] + (v[hi] - v[lo]) * t
     }
+
+    /**
+     * How far a session's median may sit from the player's usual, 19 times in 20. `stats.margin` has
+     * the reasoning: the spread between serves already holds how much a reading varies, so [reading]
+     * only matters when a few serves happen to agree better than they can be read.
+     */
+    fun margin(iqr: Double, n: Int, reading: Double = 0.0): Double =
+        if (n <= 2) Double.POSITIVE_INFINITY else max(1.82 * iqr / sqrt(n - 2.0), 1.25 * reading / sqrt(n.toDouble()))
 
     fun iqr(values: DoubleArray): Double = percentile(values, 75.0) - percentile(values, 25.0)
 }

@@ -25,7 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
-from tennis import ball, events, pose, racket, session, stats, videoio
+from tennis import (ball, events, pose, racket, readings, session, stats,
+                    videoio)
 
 ROOT = Path(__file__).parent
 
@@ -71,7 +72,7 @@ def _angle(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
 def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
     """Append one accepted serve's values to `m`, keyed by metric name.
 
-    The loop body of `main`, lifted out so `fixtures.py` (on the android branch) can use the real
+    The loop body of `main`, lifted out so `fixtures.py` can use the real
     arithmetic as the oracle for the Android port instead of a copy of it.
     """
     W, E, S = ((pose.R_WRIST, pose.R_ELBOW, pose.R_SHOULDER) if rh
@@ -213,17 +214,22 @@ def warnings_for(m: dict[str, list[float]], torso_px: float,
 
 
 def write_csv(dest: Path, m: dict[str, list[float]],
-              warnings: dict[str, str] | None = None) -> Path:
+              warnings: dict[str, str] | None = None,
+              reading: dict[str, float] | None = None) -> Path:
     """metrics.csv: one row per metric with three or more serves.
 
     A function of its own so `fixtures.py` can hand the Android port the
     exact bytes -- rounding to 3 d.p. and Python's float repr are the format.
+
+    `reading` is each metric's margin for one serve (tennis/readings.py); the
+    column is there only when the serves were read more than once.
     """
-    warnings = warnings or {}
+    warnings, reading = warnings or {}, reading or {}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with dest.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["metric", "median", "iqr", "min", "max", "n"]
+                   + (["reading"] if reading else [])
                    + (["warning"] if warnings else []))
         for key, (name, _, _) in LABELS.items():
             v = np.array(m.get(key, []))
@@ -231,6 +237,8 @@ def write_csv(dest: Path, m: dict[str, list[float]],
                 continue
             w.writerow([name, round(float(np.median(v)), 3), round(stats.iqr(v), 3),
                         round(float(v.min()), 3), round(float(v.max()), 3), v.size]
+                       + ([round(reading[key], 3) if key in reading else ""]
+                          if reading else [])
                        + ([warnings.get(key, "")] if warnings else []))
     return dest
 
@@ -269,6 +277,7 @@ def main() -> int:
 
     m: dict[str, list[float]] = {k: [] for k in METRIC_KEYS}
     torsos: list[float] = []
+    used: set[int] = set()
 
     for tr in tracks:
         if tr.serve_index in dropped or tr.serve_index not in rows:
@@ -291,6 +300,7 @@ def main() -> int:
 
         serve_values(tr, ev, rh, rk, racket_frame, px_per_m, m)
         torsos.append(float(np.nanmedian(tr.torso_length())))
+        used.add(tr.serve_index)
 
     torso_px = float(np.nanmedian(torsos)) if torsos else float("nan")
     if px_per_m:
@@ -307,15 +317,21 @@ def main() -> int:
         m["trophy_trunk_tilt"] = []
 
 
+    # Two standard deviations of one serve's reading. The two metrics read off
+    # the racket have none: the racket is tracked once.
+    reading = readings.read_csv(out_dir / "readings.csv", used)
+
     n = max((len(v) for v in m.values()), default=0)
     print(f"{info.stem}   {n} serves\n")
-    print(f"{'metric':<34} {'median':>8} {'IQR':>8} {'range':>15}  note")
-    print("-" * 84)
+    print(f"{'metric':<34} {'median':>8} {'+/-':>7} {'IQR':>8} {'range':>15}  note")
+    print("-" * 92)
     for key, (name, unit, note) in LABELS.items():
         v = np.array(m[key])
         if v.size < 3:
             continue
-        print(f"{name:<34} {np.median(v):>8.2f} {stats.iqr(v):>8.2f} "
+        print(f"{name:<34} {np.median(v):>8.2f} "
+              f"{stats.margin(stats.iqr(v), v.size, reading.get(key, 0)):>7.2f} "
+              f"{stats.iqr(v):>8.2f} "
               f"{v.min():>7.1f}..{v.max():<7.1f} {note}"
               + (f"  ! {warnings[key]}" if key in warnings else ""))
 
@@ -323,7 +339,7 @@ def main() -> int:
         print(f"\n  --dry-run: {out_dir/'metrics.csv'} left alone")
         return 0
 
-    dest = write_csv(args.out or (out_dir / "metrics.csv"), m, warnings)
+    dest = write_csv(args.out or (out_dir / "metrics.csv"), m, warnings, reading)
     print(f"\n  {dest}")
     return 0
 

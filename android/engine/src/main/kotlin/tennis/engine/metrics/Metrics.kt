@@ -170,8 +170,12 @@ object Metrics {
         return out
     }
 
+    /** [reading]: how far one serve's number may sit from another reading of it (`Readings`), 0 when unknown. */
     class Row(val id: String, val name: String, val unit: String, val median: Double,
-              val iqr: Double, val min: Double, val max: Double, val n: Int)
+              val iqr: Double, val min: Double, val max: Double, val n: Int, val reading: Double = 0.0) {
+        /** How far [median] may sit from the player's usual. */
+        val margin get() = Stats.margin(iqr, n, reading)
+    }
 
     /** Fewer than this many serves and a median or spread says nothing; metrics.py skips the row. */
     const val MIN_SERVES = 3
@@ -180,10 +184,10 @@ object Metrics {
      * Session medians and spreads over every accepted serve, in `metrics.csv`'s row order,
      * leaving out what the camera [angle] cannot measure.
      */
-    fun summarise(perServe: List<Map<String, Double>>, angle: String): List<Row> =
+    fun summarise(perServe: List<Map<String, Double>>, angle: String, reading: Map<String, Double> = emptyMap()): List<Row> =
         LABELS.filter { angle in it.angles }.mapNotNull { spec ->
             val v = perServe.mapNotNull { it[spec.id] }.toDoubleArray()
             if (v.size < MIN_SERVES) null
-            else Row(spec.id, spec.name, spec.unit, Stats.median(v), Stats.iqr(v), v.min(), v.max(), v.size)
+            else Row(spec.id, spec.name, spec.unit, Stats.median(v), Stats.iqr(v), v.min(), v.max(), v.size, reading[spec.id] ?: 0.0)
         }
 }

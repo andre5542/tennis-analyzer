@@ -7,10 +7,9 @@ import kotlin.math.max
  *
  * Only numbers with a target somewhere in this project are judged: the two `overlay.py` draws on
  * the picture, the racket drop's right angle, and where the ball should be. A knee angle or a
- * trunk lean has none, so it is shown and never judged. A finding has to be bigger than the
- * reading's own wobble, which is the [History.Change.clear] rule: half the spread, so that about
- * three serves in four are on the wrong side of the target, and never less than what the pose
- * itself is good for.
+ * trunk lean has none, so it is shown and never judged. A finding has to be off by more than half the
+ * spread, so that about three serves in four are on the wrong side of the target, and by more than
+ * the median's own margin. What moved since last time goes by [History.margin].
  */
 object Practice {
     enum class Since { BETTER, WORSE, SAME }
@@ -34,8 +33,8 @@ object Practice {
     /** `index.SPREAD`: a toss whose height spreads more than this is a different toss each time. */
     private const val LOOSE_TOSS_M = 0.30
     /**
-     * Below this, seven passes of the same pose model over one 25 fps serve read the arm at contact
-     * anywhere from 131 to 176 degrees and the elbow at the drop from 10 to 85 (`clip_parity.py`).
+     * Below this, contact falls between two pictures: the arm opens by about 30 degrees from one to
+     * the next there, so where the picture happened to fall is most of the number.
      */
     const val FAST_FPS = 50.0
 
@@ -64,12 +63,12 @@ object Practice {
             val b = old[t.id]?.takeIf { !t.fast || fpsBefore >= FAST_FPS }
             val since = b?.let {
                 val moved = gap - t.gap(it.median)
-                val wobble = max(t.floor, max(r.iqr, it.iqr) / 2)
+                val wobble = max(t.floor, History.margin(r, it))
                 if (moved < -wobble) Since.BETTER else if (moved > wobble) Since.WORSE else Since.SAME
             }
             if (since == Since.BETTER) better.add(t.id)
             if (since == Since.WORSE) worse.add(t.id)
-            val wobble = max(t.floor, r.iqr / 2)
+            val wobble = max(t.floor, max(r.iqr / 2, r.margin))
             if (gap > wobble) practise.add(Finding(t.id, t.moment, r.median, r.iqr, gap / wobble, since))
         }
         // Not where the toss goes but that it goes there every time: the spread is the reading.

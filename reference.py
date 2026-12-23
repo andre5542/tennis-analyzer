@@ -160,7 +160,7 @@ def main() -> int:
     cache.mkdir(parents=True, exist_ok=True)
     pose_cache = cache / f"{args.name}.npz"
 
-    if pose_cache.exists() and not args.repose:
+    if pose.current(pose_cache) and not args.repose:
         print("  reusing cached landmarks")
         track = pose.load(pose_cache)[0]
     else:

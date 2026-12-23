@@ -106,7 +106,9 @@ Output lands in `output/<video>/`:
 ```
 serves.csv        every pass-1 detection with score
 checkpoints.csv   every extracted frame, its checkpoint, crop box, peak speed
-metrics.csv       mechanics summary (median / IQR / range)
+metrics.csv       mechanics summary (median / IQR / range, and `reading`, how far
+                  one serve's number may sit from another reading of it)
+readings.csv      every reading of every serve, and which was kept
 serve_metrics.csv the same numbers per serve, for correlate.py and anything
                   later -- the page's own SERVES literal used to be scraped
 toss.csv          per-serve toss apex height and placement
@@ -355,6 +357,16 @@ The reasons and measurements behind these are in `FILMING.md`.
   accelerate like a falling ball. `toss.py --no-fill` turns it off. `--bright`
   adds a detector for grey streaks on a black sky; it is off by default because
   it has been tried on very little night footage.
+- **Every reading has a margin, and a change has to beat it.** The same pictures
+  give slightly different landmarks when the pose tracker starts elsewhere, so
+  each serve is read twice, and a third time when the two disagree; the reading
+  nearest the others is kept. That adds about a third to the pose time. On a
+  public side clip put through 24 framings and lightings it leaves the arm at
+  contact good to 1 degree and the elbow at the drop to 2, one standard
+  deviation. A session's median then has its own margin, from the spread and
+  the number of serves, and `progress.py`, the front page and the app call a
+  difference a change only when it is bigger than both sessions' margins
+  together. Five serves see only large changes; forty see small ones.
 - **A speed or height that cannot be believed says so where it is saved.** All
   metres come from one scale measured off the toss, and that scale is checked
   against your torso. When it fails, or a racket head reads over 198 km/h, the
@@ -453,7 +465,8 @@ index.py         front page across sessions, angle-segregated, plus the
 report.py        self-contained HTML report: table, scrubber, clips
 reference.py     turn a coaching-video segment into comparable checkpoints
 review.py        rank serves by deviation from your own median
-progress.py      compare metrics across sessions (never across angles)
+progress.py      compare metrics across sessions (never across angles),
+                  and only call a change what beats the margin of error
 wall.py          groundstrokes against a wall - a separate pipeline, where
                  pose finds the shots and audio only times them
 test_pipeline.py synthetic smoke tests; no video or MediaPipe needed

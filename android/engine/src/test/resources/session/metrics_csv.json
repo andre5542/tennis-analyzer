@@ -164,6 +164,7 @@
      154.458179
     ]
    },
+   "reading": {},
    "expected": "metric,median,iqr,min,max,n\r\nTrophy elbow height vs shoulder,-0.042,0.246,-0.65,0.392,14\r\nTrophy knee angle,148.877,12.635,132.855,171.04,14\r\nTrophy shoulder tilt,148.102,16.715,134.314,171.937,14\r\nRacket elbow when toss arm peaks,152.532,16.94,133.861,163.358,14\r\nRacket drop depth (elbow),144.86,16.121,130.798,164.74,14\r\nContact wrist height vs shoulder,0.031,0.737,-0.732,0.469,14\r\nContact arm extension,146.698,18.213,133.076,178.341,14\r\nDeepest knee bend,148.806,13.767,131.542,186.494,14\r\nHip-over-ankle at contact,0.027,0.214,-0.552,0.403,14\r\nTrophy trunk lean from vertical,148.451,25.466,130.584,180.534,14\r\n"
   },
   {
@@ -197,6 +198,7 @@
      0.0025
     ]
    },
+   "reading": {},
    "expected": "metric,median,iqr,min,max,n\r\nTrophy elbow height vs shoulder,2.675,0.0,2.675,2.675,3\r\nTrophy knee angle,-0.0,0.0,-0.0,0.0,4\r\nContact arm extension,171.5,1.5,170.0,173.0,4\r\nDeepest knee bend,0.0,0.0,0.0,0.0,3\r\nHip-over-ankle at contact,0.002,0.001,0.001,0.003,3\r\n"
   },
   {
@@ -212,12 +214,39 @@
      60.0
     ]
    },
+   "reading": {},
    "expected": "metric,median,iqr,min,max,n\r\nRacket drop depth (elbow),50.0,10.0,40.0,60.0,3\r\n"
   },
   {
    "name": "empty",
    "values": {},
+   "reading": {},
    "expected": "metric,median,iqr,min,max,n\r\n"
+  },
+  {
+   "name": "read-twice",
+   "values": {
+    "trophy_elbow_h": [
+     0.1,
+     0.2,
+     0.3
+    ],
+    "contact_elbow_ang": [
+     160.0,
+     161.0,
+     163.0
+    ],
+    "min_knee_ang": [
+     110.0,
+     120.0,
+     130.0
+    ]
+   },
+   "reading": {
+    "trophy_elbow_h": 0.01234,
+    "min_knee_ang": 4.5
+   },
+   "expected": "metric,median,iqr,min,max,n,reading\r\nTrophy elbow height vs shoulder,0.2,0.1,0.1,0.3,3,0.012\r\nContact arm extension,161.0,1.5,160.0,163.0,3,\r\nDeepest knee bend,120.0,10.0,110.0,130.0,3,4.5\r\n"
   }
  ]
 }

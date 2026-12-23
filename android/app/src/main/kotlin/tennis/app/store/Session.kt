@@ -25,8 +25,8 @@ class Serve(
 )
 
 class MetricRow(val id: String, val name: String, val unit: String, val median: Double,
-                val iqr: Double, val min: Double, val max: Double, val n: Int) {
-    fun toRow() = Metrics.Row(id, name, unit, median, iqr, min, max, n)
+                val iqr: Double, val min: Double, val max: Double, val n: Int, val reading: Double = 0.0) {
+    fun toRow() = Metrics.Row(id, name, unit, median, iqr, min, max, n, reading)
 }
 
 /** An analysed session, as `session.json` holds it. The CSVs beside it are the desktop's. */
@@ -49,14 +49,16 @@ class Session(
     val stance: FloatArray? = null,
     /** Numbers of the serves the player took out: a let, a practice swing. They stay, to be put back. */
     val out: Set<Int> = emptySet(),
+    /** By metric, how far one serve's number may sit from another reading of it. Empty before version 2. */
+    val margins: Map<String, Double> = emptyMap(),
 ) {
     val counted get() = serves.filter { it.number !in out }
 
     /** The same session with other serves taken out, its usual numbers worked out again from the rest. */
     fun without(out: Set<Int>): Session {
-        val rows = Metrics.summarise(serves.filter { it.number !in out }.map { it.values }, setup.angle)
+        val rows = Metrics.summarise(serves.filter { it.number !in out }.map { it.values }, setup.angle, margins)
         return Session(id, title, recordedAt, setup, fps, width, height, frameCount, algoVersion, foundBy, serves, rejected,
-            rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n) }, warnings, stance, out)
+            rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) }, warnings, stance, out, margins)
     }
 
     fun toJson(): JSONObject = JSONObject()
@@ -66,6 +68,7 @@ class Session(
         .put("algo_version", algoVersion).put("found_by", foundBy)
         .put("warnings", JSONArray(warnings))
         .put("out", JSONArray(out.sorted()))
+        .put("margins", JSONObject(margins))
         .put("stance", stance?.let { JSONArray(it.map { v -> if (v.isFinite()) Math.round(v * 10_000) / 10_000.0 else JSONObject.NULL }) })
         .put("rejected", JSONArray(rejected.map { JSONObject().put("time", it.first).put("reason", it.second) }))
         .put("metrics", JSONArray(metrics.map {
@@ -86,7 +89,12 @@ class Session(
         }))
 
     companion object {
-        fun fromJson(o: JSONObject): Session = Session(
+        fun fromJson(o: JSONObject): Session {
+            val margins = o.optJSONObject("margins")?.let { m -> m.keys().asSequence().associateWith(m::getDouble) }.orEmpty()
+            return session(o, margins)
+        }
+
+        private fun session(o: JSONObject, margins: Map<String, Double>) = Session(
             id = o.getString("id"), title = o.getString("title"), recordedAt = o.getLong("recorded_at"),
             setup = Setup(o.getString("angle"), o.getBoolean("right_handed")),
             fps = o.getDouble("fps"), width = o.getInt("width"), height = o.getInt("height"),
@@ -108,11 +116,12 @@ class Session(
             rejected = o.getJSONArray("rejected").objects().map { it.getDouble("time") to it.getString("reason") },
             metrics = o.getJSONArray("metrics").objects().map {
                 MetricRow(it.getString("id"), it.getString("name"), it.getString("unit"), it.getDouble("median"),
-                    it.getDouble("iqr"), it.getDouble("min"), it.getDouble("max"), it.getInt("n"))
+                    it.getDouble("iqr"), it.getDouble("min"), it.getDouble("max"), it.getInt("n"), margins[it.getString("id")] ?: 0.0)
             },
             warnings = o.getJSONArray("warnings").let { a -> List(a.length(), a::getString) },
             out = o.optJSONArray("out")?.let { a -> (0 until a.length()).map(a::getInt).toSet() }.orEmpty(),
             stance = o.optJSONArray("stance")?.let { a -> FloatArray(a.length()) { if (a.isNull(it)) Float.NaN else a.getDouble(it).toFloat() } },
+            margins = margins,
         )
 
         private fun JSONArray.objects() = List(length(), ::getJSONObject)

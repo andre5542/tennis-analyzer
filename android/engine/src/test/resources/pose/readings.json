@@ -1,0 +1,539 @@
+{
+ "sessions": [
+  {
+   "serves": [
+    [
+     {
+      "trophy_elbow_h": 0.301,
+      "trophy_knee_ang": 145.9286,
+      "trophy_shoulder_tilt": 148.6033,
+      "trophy_toss_arm": 152.7542,
+      "drop_elbow_ang": 154.2434,
+      "contact_wrist_h": 0.2931,
+      "contact_elbow_ang": 147.4239,
+      "min_knee_ang": 149.4493,
+      "contact_x_lean": 0.2842,
+      "trophy_trunk_tilt": 152.9688
+     },
+     {
+      "trophy_elbow_h": 0.2745,
+      "trophy_knee_ang": 145.1809,
+      "trophy_shoulder_tilt": 148.6259,
+      "trophy_toss_arm": 152.8885,
+      "drop_elbow_ang": 152.7935,
+      "contact_wrist_h": 0.2999,
+      "contact_elbow_ang": 145.7144,
+      "min_knee_ang": 153.4675,
+      "contact_x_lean": 0.2999,
+      "trophy_trunk_tilt": 149.1508
+     }
+    ],
+    [
+     {
+      "trophy_elbow_h": 0.3138,
+      "trophy_knee_ang": 151.5366,
+      "trophy_shoulder_tilt": 150.8996,
+      "trophy_toss_arm": 149.1719,
+      "drop_elbow_ang": 149.6142,
+      "contact_wrist_h": 0.3053,
+      "contact_elbow_ang": 151.3651,
+      "min_knee_ang": 151.4377,
+      "contact_x_lean": 0.3148,
+      "trophy_trunk_tilt": 150.3071
+     },
+     {
+      "trophy_elbow_h": 0.5295,
+      "trophy_knee_ang": 172.7977,
+      "trophy_shoulder_tilt": 174.2321,
+      "trophy_toss_arm": 175.6646,
+      "drop_elbow_ang": 177.3318,
+      "contact_wrist_h": 0.5348,
+      "contact_elbow_ang": 176.5787,
+      "min_knee_ang": 176.0081,
+      "contact_x_lean": 0.5521,
+      "trophy_trunk_tilt": 173.6287
+     },
+     {
+      "trophy_elbow_h": 0.3283,
+      "trophy_knee_ang": 152.5368,
+      "trophy_shoulder_tilt": 150.3883,
+      "trophy_toss_arm": 146.9268,
+      "drop_elbow_ang": 152.891,
+      "contact_wrist_h": 0.3005,
+      "contact_elbow_ang": 144.9625,
+      "min_knee_ang": 152.5736,
+      "contact_x_lean": 0.2963,
+      "trophy_trunk_tilt": 152.4162
+     }
+    ]
+   ],
+   "kept": [
+    0,
+    0
+   ],
+   "disagree": [
+    false,
+    false
+   ],
+   "margins": {
+    "trophy_elbow_h": 0.17255427165580878,
+    "trophy_knee_ang": 16.982500875214654,
+    "trophy_shoulder_tilt": 19.263050248770757,
+    "trophy_toss_arm": 22.603973733321038,
+    "drop_elbow_ang": 21.468287485420586,
+    "contact_wrist_h": 0.18949802109784686,
+    "contact_elbow_ang": 23.700001300351573,
+    "min_knee_ang": 20.021724941839228,
+    "contact_x_lean": 0.2023418312328587,
+    "trophy_trunk_tilt": 18.637300033534906
+   }
+  },
+  {
+   "serves": [
+    [
+     {
+      "trophy_elbow_h": 0.4885,
+      "trophy_knee_ang": 171.3708,
+      "trophy_shoulder_tilt": 165.0598,
+      "trophy_toss_arm": 160.0269,
+      "drop_elbow_ang": 164.5921,
+      "contact_wrist_h": 0.5088,
+      "contact_elbow_ang": 163.0597,
+      "min_knee_ang": 166.3144,
+      "contact_x_lean": 0.4797,
+      "trophy_trunk_tilt": 169.2722
+     },
+     {
+      "trophy_elbow_h": 0.294,
+      "trophy_knee_ang": 157.7964,
+      "trophy_shoulder_tilt": 151.5713,
+      "trophy_toss_arm": 150.2348,
+      "drop_elbow_ang": 150.684,
+      "contact_wrist_h": 0.3195,
+      "contact_elbow_ang": 151.1452,
+      "min_knee_ang": 149.9504,
+      "contact_x_lean": 0.2792,
+      "trophy_trunk_tilt": 148.041
+     },
+     {
+      "trophy_elbow_h": 0.3033,
+      "trophy_knee_ang": 149.7024,
+      "trophy_shoulder_tilt": 145.5206,
+      "trophy_toss_arm": 150.1376,
+      "drop_elbow_ang": 149.0193,
+      "contact_wrist_h": 0.3077,
+      "contact_elbow_ang": 152.057,
+      "min_knee_ang": 150.6685,
+      "contact_x_lean": 0.3193,
+      "trophy_trunk_tilt": 146.7731
+     }
+    ],
+    [
+     {
+      "trophy_elbow_h": 0.2953,
+      "trophy_knee_ang": 151.3672,
+      "trophy_shoulder_tilt": 152.7026,
+      "trophy_toss_arm": 146.2771,
+      "drop_elbow_ang": 148.5618,
+      "contact_wrist_h": 0.3032,
+      "contact_elbow_ang": 152.5468,
+      "min_knee_ang": 154.5819,
+      "contact_x_lean": 0.2746,
+      "trophy_trunk_tilt": 150.9597
+     }
+    ],
+    [
+     {
+      "drop_elbow_ang": 149.275,
+      "contact_wrist_h": 0.3167,
+      "contact_elbow_ang": 152.3458,
+      "min_knee_ang": 150.3589,
+      "contact_x_lean": 0.303,
+      "trophy_trunk_tilt": 151.7934
+     },
+     {
+      "trophy_elbow_h": 0.2481,
+      "trophy_knee_ang": 149.9893,
+      "trophy_shoulder_tilt": 149.9915,
+      "trophy_toss_arm": 150.3368,
+      "drop_elbow_ang": 152.1779,
+      "contact_wrist_h": 0.2956,
+      "contact_elbow_ang": 149.1178,
+      "min_knee_ang": 150.0963,
+      "contact_x_lean": 0.3085,
+      "trophy_trunk_tilt": 153.4065
+     }
+    ]
+   ],
+   "kept": [
+    1,
+    0,
+    0
+   ],
+   "disagree": [
+    true,
+    false,
+    false
+   ],
+   "margins": {
+    "trophy_elbow_h": 0.21941707621179654,
+    "trophy_knee_ang": 21.89819977258404,
+    "trophy_shoulder_tilt": 20.00551489598138,
+    "trophy_toss_arm": 11.363477306411697,
+    "drop_elbow_ang": 12.436492763503162,
+    "contact_wrist_h": 0.16098713199093484,
+    "contact_elbow_ang": 9.918098755641969,
+    "min_knee_ang": 13.080484531035799,
+    "contact_x_lean": 0.15014123351031855,
+    "trophy_trunk_tilt": 17.94795438195302
+   }
+  },
+  {
+   "serves": [
+    [
+     {
+      "trophy_elbow_h": 0.3079
+     },
+     {
+      "trophy_elbow_h": 0.3552,
+      "trophy_knee_ang": 148.1668,
+      "trophy_shoulder_tilt": 148.3002,
+      "trophy_toss_arm": 154.6848,
+      "drop_elbow_ang": 148.4038,
+      "contact_wrist_h": 0.3049,
+      "contact_elbow_ang": 146.8856,
+      "min_knee_ang": 150.1938,
+      "contact_x_lean": 0.2999,
+      "trophy_trunk_tilt": 149.6177
+     },
+     {
+      "trophy_knee_ang": 148.7107,
+      "trophy_shoulder_tilt": 152.9058,
+      "trophy_toss_arm": 151.4687,
+      "drop_elbow_ang": 153.5016,
+      "contact_wrist_h": 0.2606,
+      "contact_elbow_ang": 148.6141,
+      "min_knee_ang": 149.4068,
+      "contact_x_lean": 0.2878,
+      "trophy_trunk_tilt": 150.5419
+     }
+    ]
+   ],
+   "kept": [
+    1
+   ],
+   "disagree": [
+    false
+   ],
+   "margins": {
+    "trophy_elbow_h": 0.0668923015002474,
+    "trophy_knee_ang": 0.7691907565747375,
+    "trophy_shoulder_tilt": 6.51330198286554,
+    "trophy_toss_arm": 4.548252237948087,
+    "drop_elbow_ang": 7.209377898265574,
+    "contact_wrist_h": 0.06264966081312812,
+    "contact_elbow_ang": 2.4444681425618904,
+    "min_knee_ang": 1.1129860735876345,
+    "contact_x_lean": 0.01711198410471445,
+    "trophy_trunk_tilt": 1.307016174345193
+   }
+  },
+  {
+   "serves": [
+    [
+     {
+      "trophy_elbow_h": 0.2955,
+      "trophy_knee_ang": 147.0768,
+      "trophy_shoulder_tilt": 152.0312,
+      "trophy_toss_arm": 148.3443,
+      "drop_elbow_ang": 148.5967,
+      "contact_wrist_h": 0.329,
+      "contact_elbow_ang": 149.9123,
+      "min_knee_ang": 150.0529,
+      "contact_x_lean": 0.2925,
+      "trophy_trunk_tilt": 151.9512
+     }
+    ]
+   ],
+   "kept": [
+    0
+   ],
+   "disagree": [
+    false
+   ],
+   "margins": {}
+  }
+ ],
+ "windows": [
+  {
+   "contact": 500,
+   "fps": 25.0,
+   "k": 0,
+   "expected": [
+    448,
+    69
+   ]
+  },
+  {
+   "contact": 500,
+   "fps": 25.0,
+   "k": 1,
+   "expected": [
+    453,
+    64
+   ]
+  },
+  {
+   "contact": 500,
+   "fps": 59.94,
+   "k": 0,
+   "expected": [
+    375,
+    166
+   ]
+  },
+  {
+   "contact": 500,
+   "fps": 59.94,
+   "k": 1,
+   "expected": [
+    387,
+    154
+   ]
+  },
+  {
+   "contact": 40,
+   "fps": 25.0,
+   "k": 0,
+   "expected": [
+    0,
+    57
+   ]
+  },
+  {
+   "contact": 40,
+   "fps": 25.0,
+   "k": 1,
+   "expected": [
+    0,
+    57
+   ]
+  },
+  {
+   "contact": 40,
+   "fps": 59.94,
+   "k": 0,
+   "expected": [
+    0,
+    81
+   ]
+  },
+  {
+   "contact": 40,
+   "fps": 59.94,
+   "k": 1,
+   "expected": [
+    0,
+    81
+   ]
+  }
+ ],
+ "margin": [
+  {
+   "iqr": 0.0,
+   "n": 3,
+   "reading": 0.0,
+   "expected": 0.0
+  },
+  {
+   "iqr": 0.0,
+   "n": 3,
+   "reading": 4.0,
+   "expected": 2.886751345948129
+  },
+  {
+   "iqr": 0.0,
+   "n": 5,
+   "reading": 0.0,
+   "expected": 0.0
+  },
+  {
+   "iqr": 0.0,
+   "n": 5,
+   "reading": 4.0,
+   "expected": 2.23606797749979
+  },
+  {
+   "iqr": 0.0,
+   "n": 40,
+   "reading": 0.0,
+   "expected": 0.0
+  },
+  {
+   "iqr": 0.0,
+   "n": 40,
+   "reading": 4.0,
+   "expected": 0.7905694150420948
+  },
+  {
+   "iqr": 0.1,
+   "n": 3,
+   "reading": 0.0,
+   "expected": 0.18200000000000002
+  },
+  {
+   "iqr": 0.1,
+   "n": 3,
+   "reading": 4.0,
+   "expected": 2.886751345948129
+  },
+  {
+   "iqr": 0.1,
+   "n": 5,
+   "reading": 0.0,
+   "expected": 0.1050777489925119
+  },
+  {
+   "iqr": 0.1,
+   "n": 5,
+   "reading": 4.0,
+   "expected": 2.23606797749979
+  },
+  {
+   "iqr": 0.1,
+   "n": 40,
+   "reading": 0.0,
+   "expected": 0.029524298645798787
+  },
+  {
+   "iqr": 0.1,
+   "n": 40,
+   "reading": 4.0,
+   "expected": 0.7905694150420948
+  },
+  {
+   "iqr": 12.0,
+   "n": 3,
+   "reading": 0.0,
+   "expected": 21.84
+  },
+  {
+   "iqr": 12.0,
+   "n": 3,
+   "reading": 4.0,
+   "expected": 21.84
+  },
+  {
+   "iqr": 12.0,
+   "n": 5,
+   "reading": 0.0,
+   "expected": 12.609329879101427
+  },
+  {
+   "iqr": 12.0,
+   "n": 5,
+   "reading": 4.0,
+   "expected": 12.609329879101427
+  },
+  {
+   "iqr": 12.0,
+   "n": 40,
+   "reading": 0.0,
+   "expected": 3.5429158374958543
+  },
+  {
+   "iqr": 12.0,
+   "n": 40,
+   "reading": 4.0,
+   "expected": 3.5429158374958543
+  }
+ ],
+ "moved": [
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 6.0,
+    "n": 9
+   },
+   "b": {
+    "median": 158.0,
+    "iqr": 4.0,
+    "n": 9
+   },
+   "floor": 0.0,
+   "expected": false
+  },
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 6.0,
+    "n": 9
+   },
+   "b": {
+    "median": 158.0,
+    "iqr": 4.0,
+    "n": 9
+   },
+   "floor": 20.0,
+   "expected": false
+  },
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 6.0,
+    "n": 30
+   },
+   "b": {
+    "median": 150.0,
+    "iqr": 12.0,
+    "n": 30
+   },
+   "floor": 0.0,
+   "expected": true
+  },
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 6.0,
+    "n": 30
+   },
+   "b": {
+    "median": 150.0,
+    "iqr": 12.0,
+    "n": 30
+   },
+   "floor": 20.0,
+   "expected": false
+  },
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 0.0,
+    "n": 9,
+    "reading": 12.0
+   },
+   "b": {
+    "median": 156.0,
+    "iqr": 0.0,
+    "n": 9
+   },
+   "floor": 0.0,
+   "expected": false
+  },
+  {
+   "a": {
+    "median": 160.0,
+    "iqr": 0.0,
+    "n": 9,
+    "reading": 12.0
+   },
+   "b": {
+    "median": 156.0,
+    "iqr": 0.0,
+    "n": 9
+   },
+   "floor": 20.0,
+   "expected": false
+  }
+ ]
+}

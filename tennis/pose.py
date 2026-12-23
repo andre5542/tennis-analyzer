@@ -240,10 +240,20 @@ def _iter_window_crop(info: VideoInfo, start_frame: int, n_frames: int,
         proc.wait()
 
 
-def _motion_roi(frames: np.ndarray, pad: float = 1.35) -> tuple[int, int, int, int]:
+# How far the box pose works in reaches past what moved, as a multiple of it.
+# 1.35 cut the hand off at full reach: what moves hardest is found by a
+# percentile, and on the public side sample that box stopped at the forearm. The
+# wrist was then guessed, and the arm at contact read 160 degrees for a picture
+# that shows 148, anywhere from 145 to 169 as the framing changed. From about
+# 1.6 up every size gives the same answer, to a degree, and it costs nothing: the
+# model shrinks whatever it is given to the same few pixels.
+ROI_PAD = 1.8
+
+
+def _motion_roi(frames: np.ndarray, pad: float = ROI_PAD) -> tuple[int, int, int, int]:
     """Bounding box of moving pixels across a window, expanded by `pad`.
 
-    The 1.35 expansion and the collapse check below follow the same shape as
+    The expansion and the collapse check below follow the same shape as
     antoinekeller/tennis_shot_recognition's RoI handling.
     """
     gray = frames.mean(axis=3)
@@ -422,11 +432,23 @@ def save(tracks: list[PoseTrack], dest: Path) -> Path:
         start_frame=np.array([t.start_frame for t in tracks]),
         n_frames=np.array([t.n_frames for t in tracks]),
         roi=np.array([t.roi for t in tracks]),
-        fps=tracks[0].fps,
+        fps=tracks[0].fps, roi_pad=ROI_PAD,
         xy=np.stack([pad(t.xy, np.nan) for t in tracks]),
         visibility=np.stack([pad(t.visibility, 0.0) for t in tracks]),
     )
     return dest
+
+
+def current(path: Path) -> bool:
+    """Were these landmarks read inside the box in use now?
+
+    A narrower box moves every number at contact (see ROI_PAD), so a cache from
+    before must not be mixed with new sessions.
+    """
+    if not path.exists():
+        return False
+    z = np.load(path)
+    return "roi_pad" in z and float(z["roi_pad"]) == ROI_PAD
 
 
 def load(path: Path) -> list[PoseTrack]:

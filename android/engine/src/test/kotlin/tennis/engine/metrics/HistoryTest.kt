@@ -30,7 +30,7 @@ class HistoryTest {
     }
 
     @Test
-    fun `a move smaller than the spread is not called a change`() {
+    fun `a move inside the margin of error is not called a change`() {
         val c = History.changes(
             listOf(row("a", 160.0, 6.0), row("b", 160.0, 6.0), row("new", 1.0, 1.0)),
             listOf(row("a", 158.0, 4.0), row("b", 150.0, 12.0), row("gone", 1.0, 1.0)),

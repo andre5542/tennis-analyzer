@@ -117,7 +117,7 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
             before?.let { b ->
                 if (changes.isNotEmpty()) item {
                     Text("Compared with ${Words.date(b.recordedAt)}, the last one filmed ${Words.angle(b.setup.angle).lowercase()}. " +
-                        "Only fair if the phone stood in the same place, at the same height.",
+                        "Only fair if the phone stood in the same place, at the same height. A move smaller than the margin of error counts as the same.",
                         style = MaterialTheme.typography.bodyMedium)
                 } else if (s.metrics.isNotEmpty()) item {
                     Text("Not compared with ${Words.date(b.recordedAt)}: that takes ${History.MIN_SERVES} serves in each.",
@@ -274,12 +274,15 @@ private fun Values(s: Session, v: Serve, moment: String) {
         Row {
             Text(Words.name(id), Modifier.weight(1f))
             Text(Words.value(id, v.values.getValue(id)), fontWeight = FontWeight.SemiBold)
+            s.margins[id]?.takeIf { it > 0 }?.let { Text("  " + Words.margin(id, it), style = MaterialTheme.typography.bodyMedium) }
         }
         Row {
             Text(Words.hint(id), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             usual[id]?.let { Text("usually ${Words.value(id, it.median)}", style = MaterialTheme.typography.bodySmall) }
         }
     }
+    if (ids.any { (s.margins[it] ?: 0.0) > 0 }) Text("± is how far the same pictures can read another time.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** A saved picture, with whatever [marks] draws on it in the picture's own pixels. */
