@@ -1,6 +1,7 @@
 package tennis.engine.segment
 
 import tennis.engine.audio.Transient
+import tennis.engine.metrics.Metrics
 import tennis.engine.metrics.Stats
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.PoseTrack
@@ -32,6 +33,9 @@ object Candidates {
     /** A wrist above the nose for less than this is landmark noise, not an arm going up. */
     const val POSE_OVERHEAD_MIN_S = 0.10
 
+    /** How far under its peak the wrist may be at contact, in player heights. `segment.CONTACT_DIP` says why. */
+    const val CONTACT_DIP = 0.04
+
     /** One candidate per cluster, timed at its sharpest attack. */
     fun fromAudio(
         transients: List<Transient>,
@@ -53,8 +57,8 @@ object Candidates {
     /**
      * Port of `segment.serves_from_pose`: candidates from a whole-clip pose track, for a clip with
      * no sound. An episode of the HITTING wrist above the nose is a serve (the tossing arm goes up
-     * too, which is why it is not watched), and its highest point is contact. The candidate's time
-     * is contact itself, so the audio offset for such a session must be zero.
+     * too, which is why it is not watched), and the straightest arm around its highest point is
+     * contact: [CONTACT_DIP]. The candidate's time is contact itself, so the audio offset for such a session must be zero.
      */
     fun fromPose(
         track: PoseTrack,
@@ -87,12 +91,17 @@ object Candidates {
         val heights = (0 until n).map { lowerAnkle(it) - track.y(it, Landmark.NOSE) }.filter { it.isFinite() }
         val height = if (heights.isEmpty()) Double.NaN else Stats.median(heights.toDoubleArray())
 
+        val shoulder = if (rightHanded) Landmark.R_SHOULDER else Landmark.L_SHOULDER
+        val elbow = if (rightHanded) Landmark.R_ELBOW else Landmark.L_ELBOW
+        fun straight(t: Int) = Metrics.angle(track.xy[t][shoulder], track.xy[t][elbow], track.xy[t][hit])
+
         val out = ArrayList<ServeCandidate>()
         for ((a, b) in runs.map { it[0] to it[1] }) {
             if ((a until b).count { up[it] } < minLen) continue
             val k = (a until b).filter { track.y(it, hit).isFinite() }.minBy { track.y(it, hit) }
             val rise = track.y(k, Landmark.NOSE) - track.y(k, hit)
-            val frame = track.startFrame + k
+            val near = (a until b).filter { straight(it).isFinite() && track.y(it, hit) <= track.y(k, hit) + CONTACT_DIP * height }
+            val frame = track.startFrame + (near.maxByOrNull(::straight) ?: k)
             out.add(
                 ServeCandidate(
                     index = out.size + 1, time = frame / fps, frame = frame, score = 1.0,

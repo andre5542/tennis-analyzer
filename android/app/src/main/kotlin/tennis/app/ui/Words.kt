@@ -10,6 +10,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** The engine's identifiers in the player's language. */
@@ -76,6 +77,12 @@ object Words {
     fun spread(id: String, v: Double): String = when (Metrics.LABELS.first { it.id == id }.unit) {
         "deg" -> "± ${(v / 2).roundToInt()}°"
         else -> String.format(Locale.getDefault(), "± %.2f", abs(v) / 2)
+    }
+
+    /** How far one serve's number can be off, rounded up: a margin of nothing would be a lie. */
+    fun margin(id: String, v: Double): String = when (Metrics.LABELS.first { it.id == id }.unit) {
+        "deg" -> "± ${ceil(v).toInt()}°"
+        else -> String.format(Locale.getDefault(), "± %.2f", ceil(v * 100) / 100)
     }
 
     /** Why something that sounded like a serve is not in the list. */

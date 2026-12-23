@@ -30,7 +30,7 @@ import numpy as np
 from tennis import crop as cropmod
 from tennis import ball as ballmod
 from tennis import (events, gesture, overlay, pose, provenance, racket,
-                    serve_type, session, stats, videoio)
+                    readings, serve_type, session, stats, videoio)
 from metrics import _angle
 
 ROOT = Path(__file__).parent
@@ -630,7 +630,9 @@ def build(info, args) -> Path:
                if any(s.get(k) is not None for s in serves)}
     for k, w in suspect.items():
         print(f"  ! {k} is not believable here: {w}")
-    _write_summary(info, out_dir, serves, suspect)
+    _write_summary(info, out_dir, serves, suspect,
+                   pose.ROI_PAD if pose.current(
+                       ROOT / "cache" / info.stem / "pose.npz") else None)
     _write_serve_metrics(out_dir, serves, suspect)
     _pick_references(serves)
     if not args.no_export:
@@ -652,6 +654,11 @@ SUMMARY_METRICS = [
     ("ball", "ball speed", "km/h"),
     ("speed", "peak wrist speed", "torso/s"),
 ]
+
+
+# The name `readings.csv` has for the metrics above that pose alone measures.
+READING_OF = {"trophy_elbow": "trophy_elbow_h", "drop": "drop_elbow_ang",
+              "contact_ext": "contact_elbow_ang", "contact_h": "contact_wrist_h"}
 
 
 # What each per-serve number means, for the popup on the serve detail panel.
@@ -766,7 +773,8 @@ def _stat_help(angle: str, suspect: dict[str, str] | None = None) -> dict:
 
 
 def _write_summary(info, out_dir: Path, serves: list[dict],
-                   suspect: dict[str, str] | None = None) -> None:
+                   suspect: dict[str, str] | None = None,
+                   roi_pad: float | None = None) -> None:
     """One machine-readable block per session, for the index page.
 
     Written here rather than scraped back out of report.html, which embeds the
@@ -781,6 +789,9 @@ def _write_summary(info, out_dir: Path, serves: list[dict],
     date = f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else ""
     clock = f"{m.group(4)}:{m.group(5)}" if m else ""
 
+    # Each metric's margin for one serve; see tennis/readings.py.
+    reading = readings.read_csv(out_dir / "readings.csv",
+                                {s["n"] for s in serves})
     metrics = {}
     for key, label, unit in SUMMARY_METRICS:
         v = sorted(s[key] for s in serves if s.get(key) is not None)
@@ -795,6 +806,8 @@ def _write_summary(info, out_dir: Path, serves: list[dict],
         # unchanged. `index.py` marks it and compares it with nothing.
         if key in (suspect or {}):
             metrics[key]["warning"] = suspect[key]
+        if READING_OF.get(key) in reading:
+            metrics[key]["reading"] = reading[READING_OF[key]]
 
     summary = {
         # Which code wrote this and when. `progress.py` and `index.py` read
@@ -812,6 +825,8 @@ def _write_summary(info, out_dir: Path, serves: list[dict],
         "metrics": metrics,
         "report": f"{info.stem}/report.html",
     }
+    if roi_pad:
+        summary["roi_pad"] = roi_pad
     aside = session.set_aside(out_dir)
     if aside:
         summary["set_aside"] = aside

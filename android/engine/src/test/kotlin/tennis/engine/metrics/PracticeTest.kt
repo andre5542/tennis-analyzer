@@ -27,7 +27,7 @@ class PracticeTest {
     }
 
     @Test
-    fun `a change is told only when it is bigger than the spread`() {
+    fun `a change is told only when it is bigger than the margin of error`() {
         fun since(before: Double, now: Double, iqr: Double) =
             Practice.report(listOf(row("trophy_elbow_h", now, iqr)), listOf(row("trophy_elbow_h", before, iqr)), "side", 60.0)
         assertEquals(Practice.Since.BETTER, since(-0.50, -0.30, 0.10).practise.single().since)

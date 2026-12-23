@@ -167,6 +167,8 @@ def main() -> int:
 
     pose_cache = cache / "pose.npz"
     if args.no_pose and pose_cache.exists():
+        if not pose.current(pose_cache):
+            print("  ! landmarks from an older version; run without --no-pose")
         track = pose.load(pose_cache)[0]
         print("  reusing cached landmarks")
     else:

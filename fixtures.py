@@ -619,13 +619,15 @@ def _metrics_csv_fixtures() -> dict:
     scales = {"trophy_elbow_h": 0.3, "contact_wrist_h": 0.5, "contact_x_lean": 0.2}
     cases = []
 
-    def add(name, per_key):
+    def add(name, per_key, reading=None):
         m = {k: [float(v) for v in per_key.get(k, [])] for k in metrics.METRIC_KEYS}
         with _tf.TemporaryDirectory() as tmp:
-            dest = metrics.write_csv(Path(tmp) / "metrics.csv", m)
+            dest = metrics.write_csv(Path(tmp) / "metrics.csv", m,
+                                     reading=reading)
             text = dest.read_bytes().decode()
         cases.append({"name": name,
                       "values": {k: m[k] for k in engine_keys if m[k]},
+                      "reading": reading or {},
                       "expected": text})
 
     add("typical", {k: rng.normal(150 if k not in scales else 0.0,
@@ -641,7 +643,53 @@ def _metrics_csv_fixtures() -> dict:
     add("too-few", {"trophy_elbow_h": [0.1, 0.2],
                     "drop_elbow_ang": [40.0, 50.0, 60.0]})
     add("empty", {})
+    add("read-twice", {"trophy_elbow_h": [0.1, 0.2, 0.3],
+                       "contact_elbow_ang": [160.0, 161.0, 163.0],
+                       "min_knee_ang": [110.0, 120.0, 130.0]},
+        {"trophy_elbow_h": 0.01234, "min_knee_ang": 4.5})
     return {"cases": cases}
+
+
+def _readings_fixtures() -> dict:
+    """tennis/readings.py and stats.margin as the oracle for the port's."""
+    from tennis import readings, stats
+    rng = np.random.default_rng(SEED + 17)
+    keys = list(readings.TOL)
+
+    def one(shift=0.0, drop=()):
+        return {k: round((150.0 if t > 1 else 0.3)
+                         + t * (shift + rng.normal(0, 0.3)), 4)
+                for k, t in readings.TOL.items() if k not in drop}
+
+    sessions = [
+        [[one(), one()], [one(), one(3.0), one()]],
+        [[one(2.0), one(), one()], [one()], [one(drop=keys[:4]), one()]],
+        [[one(drop=keys[1:]), one(), one(drop=keys[:1])]],
+        [[one()]],
+    ]
+    return {
+        "sessions": [{"serves": s,
+                      "kept": [readings.central(r) for r in s],
+                      "disagree": [readings.disagree(r[0], r[-1]) for r in s],
+                      "margins": readings.margins(s)} for s in sessions],
+        "windows": [{"contact": c, "fps": f, "k": k,
+                     "expected": list(readings.window(c, f, k))}
+                    for c in (500, 40) for f in (25.0, 59.94) for k in (0, 1)],
+        "margin": [{"iqr": i, "n": n, "reading": r,
+                    "expected": stats.margin(i, n, r)}
+                   for i in (0.0, 0.1, 12.0) for n in (3, 5, 40)
+                   for r in (0.0, 4.0)],
+        "moved": [{"a": a, "b": b, "floor": f,
+                   "expected": bool(stats.moved(a, b, f))}
+                  for a, b in [
+                      ({"median": 160.0, "iqr": 6.0, "n": 9},
+                       {"median": 158.0, "iqr": 4.0, "n": 9}),
+                      ({"median": 160.0, "iqr": 6.0, "n": 30},
+                       {"median": 150.0, "iqr": 12.0, "n": 30}),
+                      ({"median": 160.0, "iqr": 0.0, "n": 9, "reading": 12.0},
+                       {"median": 156.0, "iqr": 0.0, "n": 9})]
+                  for f in (0.0, 20.0)],
+    }
 
 
 def synth_court_audio(sr: int, seconds: float, impacts: list, seed: int = 1,
@@ -699,7 +747,8 @@ def _pose_serves_fixtures() -> dict:
     """segment.serves_from_pose as the oracle, on wrist and nose heights only."""
     cases = []
 
-    def add(name, fps, wrist, note, right_handed=True, start_frame=0, ankles=True):
+    def add(name, fps, wrist, note, right_handed=True, start_frame=0, ankles=True,
+            elbow=None):
         n = len(wrist)
         xy = np.full((n, pose.N_LANDMARKS, 2), np.nan)
         hit, toss = ((pose.R_WRIST, pose.L_WRIST) if right_handed
@@ -707,6 +756,9 @@ def _pose_serves_fixtures() -> dict:
         xy[:, pose.NOSE] = (500.0, 300.0)
         xy[:, hit, 0] = 520.0
         xy[:, hit, 1] = wrist
+        if elbow is not None:
+            xy[:, pose.R_SHOULDER] = (500.0, 330.0)
+            xy[:, pose.R_ELBOW] = elbow
         # The tossing arm goes up in every case and must never count.
         xy[:, toss] = (480.0, 200.0)
         if ankles:
@@ -718,6 +770,7 @@ def _pose_serves_fixtures() -> dict:
             "name": name, "note": note, "fps": fps, "right_handed": right_handed,
             "start_frame": start_frame, "ankles": ankles,
             "wrist_y": [None if not np.isfinite(v) else float(v) for v in wrist],
+            "elbow": None if elbow is None else elbow.tolist(),
             "expected": [{"frame": c.frame, "time": c.time, "reach": c.reach,
                           "bottom_y": None if not np.isfinite(c.bottom_y) else c.bottom_y}
                          for c in got]})
@@ -739,6 +792,11 @@ def _pose_serves_fixtures() -> dict:
     add("left-handed", 25, swing(120, [70]), "watches the other arm", right_handed=False,
         start_frame=200)
     add("no-ankles", 30, swing(120, [60]), "no height to measure reach against", ankles=False)
+    # The elbow swings under the wrist as the arm opens, a little after the peak.
+    x = np.arange(120.0)
+    late = np.stack([620.0 - 22 * np.clip(x - 58, 0, 9), np.full(120, 230.0)], 1)
+    add("arm-opens-late", 60, swing(120, [60], width=16), "straightest near the peak",
+        elbow=late)
     add("never-up", 30, np.full(60, 600.0), "nothing overhead")
     return {"cases": cases}
 
@@ -962,6 +1020,8 @@ def build_dsp_fixtures(out_dir: Path) -> list[Path]:
     written.append(_write(out_dir / "toss" / "cases.json", _toss_fixtures()))
     written.append(_write(out_dir / "pose" / "motion_roi.json",
                           _motion_roi_fixtures()))
+    written.append(_write(out_dir / "pose" / "readings.json",
+                          _readings_fixtures()))
     return written
 
 

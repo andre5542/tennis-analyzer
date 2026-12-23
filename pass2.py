@@ -20,10 +20,51 @@ from pathlib import Path
 
 import numpy as np
 
+import metrics
 from tennis import crop as cropmod
-from tennis import events, pose, racket, serve_type, session, sheets, videoio
+from tennis import (events, pose, racket, readings, serve_type, session, sheets,
+                    videoio)
 
 ROOT = Path(__file__).parent
+
+
+def read_again(info, tracks, serves, args, audio_offset, dest) -> list:
+    """`tracks` with each accepted serve as its most central reading has it."""
+    frame = {int(s["index"]): int(s["frame"]) for s in serves}
+    rh = not args.left_handed
+
+    def values(tr):
+        ev = events.detect(tr, frame[tr.serve_index], right_handed=rh,
+                           audio_offset=audio_offset,
+                           min_peak_speed=args.min_peak_speed)
+        if ev.rejected or "trophy" not in ev.frames:
+            return None, ev.contact
+        m = {k: [] for k in metrics.METRIC_KEYS}
+        metrics.serve_values(tr, ev, rh, None, None, None, m)
+        return {k: v[0] for k, v in m.items() if v}, ev.contact
+
+    full = {tr.serve_index: tr for tr in tracks}
+    first = {i: values(tr) for i, tr in full.items()}
+    seen = {i: [v] for i, (v, _) in first.items() if v}
+    parts = {i: [full[i]] for i in seen}
+    print(f"  reading {len(seen)} serves again", flush=True)
+    for k in range(len(readings.OPENS_S)):
+        again = [i for i in seen
+                 if k == 0 or readings.disagree(seen[i][0], seen[i][-1])]
+        if k:
+            print(f"    {len(again)} did not agree and are read a third time",
+                  flush=True)
+        for part in pose.analyse_windows(
+                info, [(i, *readings.window(first[i][1], info.fps, k))
+                       for i in again], args.model):
+            whole = readings.splice(full[part.serve_index], part)
+            v, _ = values(whole)
+            if v:
+                seen[part.serve_index].append(v)
+                parts[part.serve_index].append(whole)
+    kept = {i: readings.central(v) for i, v in seen.items()}
+    readings.write_csv(dest, seen, kept)
+    return [parts[i][kept[i]] if i in kept else full[i] for i in full]
 
 
 def main() -> int:
@@ -92,6 +133,9 @@ def main() -> int:
     # ---- pose ----------------------------------------------------------
     if args.no_pose and pose_cache.exists():
         print("  reusing cached landmarks")
+        if not pose.current(pose_cache):
+            print("  ! from an older version, so not comparable with new "
+                  "sessions; run without --no-pose")
         tracks = pose.load(pose_cache)
         wanted = {int(s["index"]) for s in serves}
         tracks = [t for t in tracks if t.serve_index in wanted]
@@ -107,6 +151,10 @@ def main() -> int:
             progress=lambda i, n: print(f"\r    {i}/{n}", end="", flush=True),
             checkpoint=lambda ts: pose.save(ts, pose_cache))
         print(f"\r    done in {time.time()-t0:.0f}s")
+        t0 = time.time()
+        tracks = read_again(info, tracks, serves, args, audio_offset,
+                            out_dir / "readings.csv")
+        print(f"    done in {time.time()-t0:.0f}s")
         pose.save(tracks, pose_cache)
 
     if not tracks:

@@ -13,6 +13,7 @@ import tennis.engine.pose.PoseTrack
  */
 class PosePass(private val clip: Clip, private val runner: PoseRunner) {
     private var windows = 0
+    private var box = CropBox(0, 0, 0, 0)
 
     // Where the time goes, for the log: ANDROID.md still wants it from a phone.
     private var frames = 0
@@ -28,22 +29,29 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
             .format(frames, grayNs / n, argbNs / n, poseNs / n, (totalNs - grayNs - argbNs - poseNs) / n)
     }
 
-    /** Pose over one window; null when nothing could be decoded there. */
-    fun window(serveIndex: Int, start: Int, count: Int, tick: () -> Unit = {}): PoseTrack? {
+    /**
+     * Pose over one window; null when nothing could be decoded there. [again] is for another reading
+     * of the serve just read: the player is where they were, so the last box does, and the small
+     * pictures are not made twice.
+     */
+    fun window(serveIndex: Int, start: Int, count: Int, again: Boolean = false, tick: () -> Unit = {}): PoseTrack? {
         val first = start.coerceAtLeast(0)
         val n = minOf(count, clip.frameCount - first)
         if (n <= 0) return null
 
-        val gh = MotionRoi.heightFor(clip.width, clip.height)
-        val roi = MotionRoi(MotionRoi.WIDTH, gh)
         val began = System.nanoTime()
-        clip.decode(first, n) { _, f ->
-            val t0 = System.nanoTime()
-            roi.add(f.gray(MotionRoi.WIDTH, gh))
-            grayNs += System.nanoTime() - t0
-            tick()
+        if (!again) {
+            val gh = MotionRoi.heightFor(clip.width, clip.height)
+            val roi = MotionRoi(MotionRoi.WIDTH, gh)
+            clip.decode(first, n) { _, f ->
+                val t0 = System.nanoTime()
+                roi.add(f.gray(MotionRoi.WIDTH, gh))
+                grayNs += System.nanoTime() - t0
+                tick()
+            }
+            box = MotionRoi.toFrame(roi.box(), clip.width, clip.height)
         }
-        val box = MotionRoi.toFrame(roi.box(), clip.width, clip.height)
+        val box = box
 
         val xy = Array(n) { Array(Landmark.COUNT) { doubleArrayOf(Double.NaN, Double.NaN) } }
         val vis = Array(n) { DoubleArray(Landmark.COUNT) }
@@ -77,7 +85,7 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
 
     /** One track over the whole clip, a box per chunk, for footage with no sound to find serves by. */
     fun wholeClip(chunk: Int = 90, tick: () -> Unit = {}): PoseTrack {
-        val parts = (0 until clip.frameCount step chunk).mapNotNull { window(0, it, chunk, tick) }
+        val parts = (0 until clip.frameCount step chunk).mapNotNull { window(0, it, chunk, tick = tick) }
         return PoseTrack(0, 0, clip.fps, parts.flatMap { it.xy.asList() }.toTypedArray(),
             parts.flatMap { it.visibility.asList() }.toTypedArray())
     }

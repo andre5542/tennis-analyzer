@@ -48,9 +48,9 @@ CONTACT_TOL = 2                       # further apart, they are different serves
 # pixels are the same and only the tracker's memory differs, so what moves
 # between passes is measurement noise (CLAUDE.md, "Traps").
 #
-# On the 25 fps side sample seven passes read one contact arm anywhere from 131
-# to 176 deg and one drop elbow from 10 to 85, while the elbow height at trophy
-# moves by 0.01 torso. No port can be held closer to the desktop than the desktop is
+# With the box that cut the hand off (`pose.ROI_PAD`) seven passes read one
+# contact arm of the 25 fps side sample anywhere from 131 to 176 deg. They stay
+# within a few degrees now, the elbow at the drop within about 20. No port can be held closer to the desktop than the desktop is
 # to itself, so the phone has to land inside what the passes gave, plus UNIT_TOL.
 SHIFTS = (0, 3, 6, 9, 12, 15, 18)
 

@@ -1959,6 +1959,16 @@ def test_silent_clip_finds_serves_from_the_hitting_arm() -> None:
     check("candidate time is the contact frame in seconds",
           all(abs(c.time - c.frame / fps) < 1e-9 for c in found))
 
+    # The wrist peaks with the racket still behind; the ball is hit as the arm opens.
+    late = xy.copy()
+    k = contacts[0] - 1000
+    late[k + 1, 16, 1] = late[k, 16, 1] + 10
+    late[:, 12], late[:, 14] = (500.0, nose + 30), (560.0, nose - 40)
+    late[k + 1, 14] = (late[k + 1, 16] + late[k + 1, 12]) / 2
+    check("contact waits for the arm to open",
+          segment.serves_from_pose(late, fps, 1080, start_frame=1000)[0].frame
+          == contacts[0] + 1)
+
     only_toss, _ = _standing_pose(int(5 * fps), "side", fps=fps)
     only_toss[25:40, 15, 1] = nose - 120
     check("a raised tossing arm alone is not a serve",
@@ -2331,21 +2341,118 @@ def test_an_unbelievable_speed_is_flagged_in_every_saved_file() -> None:
             progress._report([(n, tmp / n / "metrics.csv") for n in names],
                              types.SimpleNamespace(metric="head speed (km/h)"))
         text = text.getvalue()
-        same = progress.verdict("Trophy elbow height vs shoulder", 0.004,
-                                20, 20)
+        def r(median, n=20, iqr=4.0):
+            return {"median": median, "iqr": iqr, "n": n}
+        same = progress.verdict("Trophy elbow height vs shoulder",
+                                r(0.004, iqr=0.02), r(0.0, iqr=0.02))
         check("a change under the bar is not called better",
               same.strip() == "about the same", same)
-        few = progress.verdict("Contact arm extension", -13.2, 3, 3)
+        noisy = progress.verdict("Contact arm extension",
+                                 r(158.0, iqr=30.0), r(150.0, iqr=30.0))
+        check("nor one inside the margin of error",
+              noisy.strip() == "about the same", noisy)
+        few = progress.verdict("Contact arm extension", r(150.0, n=3),
+                               r(163.2, n=3))
         check("three serves are not enough for a verdict",
               "too few" in few, few)
         check("a real change still gets its word",
-              progress.verdict("Deepest knee bend", -8.0, 20, 20).strip()
+              progress.verdict("Deepest knee bend", r(110.0), r(118.0)).strip()
               == "better")
         check("progress.py says it is not believable",
               "not believable: implausible-scale" in text)
         check("and measures change from the first sound session",
               "(+6.00)  better" in text and "-257" not in text, text)
     check("no head speed is no warning", racket.head_speed_flag([None]) == "")
+
+
+def _track(xy, fps: float, start: int):
+    from tennis import pose
+    return pose.PoseTrack(1, start, fps, xy.astype(np.float32),
+                          np.ones(xy.shape[:2], np.float32), (0, 0, 9, 9))
+
+
+def test_a_serve_is_read_again_and_the_odd_reading_loses() -> None:
+    import metrics
+    from tennis import readings, stats
+    good = {k: 100.0 if t > 1 else 0.5 for k, t in readings.TOL.items()}
+    near = {**good, "contact_elbow_ang": 103.0}
+    wild = {**good, "drop_elbow_ang": 40.0, "contact_elbow_ang": 101.0}
+    check("two readings that agree are enough",
+          not readings.disagree(good, near))
+    check("a wild one calls for a third", readings.disagree(good, wild))
+    check("the reading kept is the one nearest the others",
+          readings.central([wild, good, near]) in (1, 2)
+          and readings.central([good, near]) == 0)
+    check("a reading that lost its landmarks is not the nearest",
+          readings.central([good, {"min_knee_ang": 100.0}, wild]) == 0
+          and not readings.disagree({"min_knee_ang": 90.0},
+                                    {"contact_elbow_ang": 10.0}))
+
+    full = _track(np.zeros((60, 33, 2)), 60.0, 100)
+    part = _track(np.ones((20, 33, 2)), 60.0, 150)
+    whole = readings.splice(full, part)
+    check("a reading replaces the frames it covers and no others",
+          whole.n_frames == 60 and whole.xy[49, 0, 0] == 0
+          and whole.xy[50, 0, 0] == 1 and full.xy[50, 0, 0] == 0)
+    lo, n = readings.window(300, 60.0, 0)
+    check("an extra reading holds what the metrics look at",
+          300 - lo >= 1.3 * 60 + 9 and lo + n - 300 >= 0.5 * 60 + 5)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        p = readings.write_csv(Path(tmp) / "readings.csv",
+                               {4: [good, near], 7: [good, wild, good]},
+                               {4: 0, 7: 0})
+        got = readings.read_csv(p)
+        want = readings.margins([[good, near], [good, wild, good]])
+        check("readings.csv gives back the same margins",
+              all(abs(got[k] - want[k]) < 1e-6 for k in want), str(got))
+        check("serves taken out take their readings with them",
+              readings.read_csv(p, {4})["drop_elbow_ang"] == 0)
+        check("no file, no margin",
+              readings.read_csv(Path(tmp) / "none.csv") == {})
+        d = metrics.write_csv(Path(tmp) / "m.csv",
+                              {"contact_elbow_ang": [150.0, 151.0, 152.0]},
+                              reading=got).read_text().splitlines()
+        check("metrics.csv carries it in a column of its own",
+              d[0].endswith("n,reading") and d[1].endswith("3,3.109"), d[1])
+
+    # The rule this replaced called half of these a change.
+    rng = np.random.default_rng(5)
+    def session(n, at=0.0):
+        v = rng.normal(at, 1.0, n)
+        return {"median": float(np.median(v)), "iqr": stats.iqr(v), "n": n}
+    for n in (5, 12, 40):
+        wrong = np.mean([stats.moved(session(n), session(n))
+                         for _ in range(3000)])
+        check(f"two sessions of {n} alike serves are rarely told apart",
+              wrong < 0.10, f"{wrong:.3f}")
+    seen = np.mean([stats.moved(session(40), session(40, 1.0))
+                    for _ in range(1000)])
+    check("a change as big as the spread is seen with 40", seen > 0.85, f"{seen}")
+    check("serves that agree better than they can be read are not believed",
+          stats.margin(0.0, 9, 6.0) == 2.5)
+
+
+def test_landmarks_from_a_narrower_box_are_not_mixed_in() -> None:
+    import index
+    from tennis import pose
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pose.save([_track(np.zeros((9, 33, 2)), 60.0, 0)], Path(tmp) / "p.npz")
+        check("a cache knows the box it was read in", pose.current(p))
+        z = dict(np.load(p)); z.pop("roi_pad")
+        np.savez(Path(tmp) / "old.npz", **z)
+        check("one from before is not current",
+              not pose.current(Path(tmp) / "old.npz")
+              and not pose.current(Path(tmp) / "none.npz"))
+    m = lambda v: {"contact_ext": {"label": "", "unit": "", "n": 20,  # noqa: E731
+                                   "median": v, "iqr": 2.0, "min": v, "max": v}}
+    base = {"angle": "side", "n_serves": 20, "types": {},
+            "time": "10:00", "report": "x"}
+    page = index.build([
+        {**base, "stem": "side_a", "date": "2030-01-01", "metrics": m(160.0)},
+        {**base, "stem": "side_b", "date": "2030-01-02", "metrics": m(148.0),
+         "roi_pad": 1.8}])
+    check("the front page compares nothing across the two", "-12" not in page)
 
 
 def test_still_ball_filter_is_opt_in() -> None:
@@ -2556,6 +2663,8 @@ def main() -> int:
     print("toss off-frame");         test_toss_that_leaves_the_frame_still_gives_a_scale()
     print("              ");         test_toss_leaving_frame_judged_by_its_own_apex()
     print("              ");         test_a_toss_lost_mid_picture_did_not_leave_the_frame()
+    print("readings");               test_a_serve_is_read_again_and_the_odd_reading_loses()
+    print("              ");         test_landmarks_from_a_narrower_box_are_not_mixed_in()
     print("              ");         test_still_ball_filter_is_opt_in()
     print("fill-in detectors");      test_fill_in_detectors_only_ever_add()
     print("              ");         test_bright_detector_follows_a_grey_streak_at_night()

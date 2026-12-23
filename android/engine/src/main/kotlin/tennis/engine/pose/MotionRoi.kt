@@ -24,8 +24,8 @@ class MotionRoi(private val w: Int, private val h: Int) {
         last = gray
     }
 
-    /** The box in the small frame's pixels, grown by [pad]; the whole frame when nothing moved. */
-    fun box(pad: Double = 1.35): CropBox {
+    /** The box in the small frame's pixels, grown by [pad] (`pose.ROI_PAD` says why so far); the whole frame when nothing moved. */
+    fun box(pad: Double = PAD): CropBox {
         val thresh = max(12.0, Stats.percentile(diff, 99.0))
         var x0 = w; var x1 = -1; var y0 = h; var y1 = -1; var n = 0
         for (y in 0 until h) for (x in 0 until w) {
@@ -52,6 +52,7 @@ class MotionRoi(private val w: Int, private val h: Int) {
 
     companion object {
         const val WIDTH = 320
+        const val PAD = 1.8
 
         /** Height of the small frame, even as the desktop's decode makes it. */
         fun heightFor(frameW: Int, frameH: Int): Int =

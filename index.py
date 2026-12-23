@@ -22,7 +22,7 @@ import json
 import webbrowser
 from pathlib import Path
 
-from tennis import mdlite, provenance
+from tennis import mdlite, provenance, stats
 
 ROOT = Path(__file__).parent
 
@@ -127,8 +127,10 @@ def _delta_cell(key: str, cur: dict, prev: dict | None) -> str:
     sign, thresh, why = DIRECTION.get(key, (None, 0, ""))
     dp = 2 if abs(a) < 20 else 0
     txt = f"{d:+.{dp}f}"
-    if sign is None or abs(d) < thresh:
-        return f'<span class="d flat">{txt}</span>'
+    if sign is None or not stats.moved(cur["metrics"][key],
+                                       prev["metrics"][key], thresh):
+        return (f'<span class="d flat" title="within the margin of error">'
+                f'{txt}</span>')
     better = (d * sign) > 0
     cls = "up" if better else "down"
     title = why if better else f"not {why}"
@@ -214,6 +216,10 @@ def tendencies(sessions: list[dict]) -> str:
         if s.get("set_aside"):
             continue
         by_angle.setdefault(s.get("angle", "?"), []).append(s)
+    # Only what was read the way the latest was: see `pose.ROI_PAD`.
+    by_angle = {a: [r for r in rows
+                    if r.get("roi_pad") == rows[-1].get("roi_pad")]
+                for a, rows in by_angle.items()}
 
     blocks = []
     for angle in sorted(by_angle):
@@ -306,8 +312,10 @@ def build(sessions: list[dict]) -> str:
             # numbers back into the trend through the arrow on the next row,
             # which is exactly the leak the exclusion is for.
             aside = bool(s.get("set_aside"))
+            # Nor is it one read inside another box: see `pose.ROI_PAD`.
             prev = next((r for r in reversed(rows[:i])
-                         if not r.get("set_aside")), None)
+                         if not r.get("set_aside")
+                         and r.get("roi_pad") == s.get("roi_pad")), None)
             cells = []
             for key, _, _ in cols:
                 m = s.get("metrics", {}).get(key)

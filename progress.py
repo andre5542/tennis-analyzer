@@ -54,15 +54,16 @@ WORTH = {
 }
 
 
-def verdict(metric: str, delta: float, n_now: int, n_then: int) -> str:
+def verdict(metric: str, now: dict, then: dict) -> str:
     """What a change is called: nothing, unless it is worth a name."""
     better = TRACKED[metric][0]
     if not better:
         return ""
-    if min(n_now, n_then) < index.MIN_N:
+    if min(now["n"], then["n"]) < index.MIN_N:
         return "  too few serves to say"
-    if abs(delta) < WORTH[metric]:
+    if not stats.moved(now, then, WORTH[metric]):
         return "  about the same"
+    delta = now["median"] - then["median"]
     return "  better" if (delta > 0) == (better == "up") else "  worse"
 
 
@@ -88,7 +89,7 @@ def _read(path: Path) -> dict[str, dict]:
     with path.open() as fh:
         for r in csv.DictReader(fh):
             rows[r["metric"]] = {k: v if k in ("metric", "warning")
-                                 else float(v) for k, v in r.items()}
+                                 else float(v or 0) for k, v in r.items()}
     return rows
 
 
@@ -145,7 +146,12 @@ def _report(sessions, args) -> None:
         print(f"{metric}   ({note})")
         # A flagged value is shown with its reason and compared with nothing,
         # and it is never the session the others are compared with.
-        sound = [n for n in present if not data[n][metric].get("warning")]
+        # A session read before the wider crop (`pose.ROI_PAD`) has no `reading`
+        # column, and its numbers at contact are off by more than any change.
+        kind = "reading" in data[present[-1]][metric]
+        old = [n for n in present if ("reading" in data[n][metric]) != kind]
+        sound = [n for n in present if not data[n][metric].get("warning")
+                 and n not in old]
         first = data[sound[0]][metric]["median"] if sound else 0.0
         for n in present:
             row = data[n][metric]
@@ -154,11 +160,16 @@ def _report(sessions, args) -> None:
                       f"IQR {row['iqr']:>6.2f}   n={int(row['n']):<4}"
                       f"  ! not believable: {row['warning']}")
                 continue
-            delta = row["median"] - first
-            arrow = verdict(metric, delta, int(row["n"]),
-                            int(data[sound[0]][metric]["n"]))
-            change = "" if n == sound[0] else f"  ({delta:+.2f}){arrow}"
-            print(f"   {n:<{width}} median {row['median']:>8.2f}   "
+            if n in old:
+                change = "  (read by another version, not compared)"
+            elif n == sound[0]:
+                change = ""
+            else:
+                change = (f"  ({row['median'] - first:+.2f})"
+                          + verdict(metric, row, data[sound[0]][metric]))
+            pm = stats.margin(row["iqr"], row["n"], row.get("reading", 0))
+            print(f"   {n:<{width}} median {row['median']:>8.2f} "
+                  f"+/- {pm:<6.2f} "
                   f"IQR {row['iqr']:>6.2f}   n={int(row['n']):<4}{change}")
         print()
 

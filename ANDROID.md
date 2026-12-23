@@ -28,10 +28,14 @@ files are the desktop's (`serves.csv`, `checkpoints.csv`, `serve_metrics.csv`,
 2. Pose runs only on a window around each candidate.
 3. Checkpoints (trophy, racket drop, contact, follow-through) and metrics follow
    the desktop's rules. A silent clip finds its serves from pose.
-4. The toss is tracked by colour and by motion, and gives the scale in metres.
+4. Each accepted serve is read again, a third time when the two readings
+   disagree, and the most central one is kept. What they differ by is the margin
+   shown beside each number. It adds about two thirds to the pose time.
+5. The toss is tracked by colour and by motion, and gives the scale in metres.
 
 Each metric knows which camera angles it means anything at (`Metrics.LABELS`),
-and history only compares sessions filmed from the same angle.
+and history only compares sessions filmed from the same angle and read by the
+same version. A change is one bigger than both medians' margins of error.
 
 ## Checked against the desktop
 
@@ -57,9 +61,8 @@ real torso, where the desktop's unit is smaller (see `CLAUDE.md`):
 - Tried on an emulator only for speed and accuracy, not timed on a real phone.
   The GPU delegate cannot run there.
 - An analysis the system stops has to be started again.
-- Contact numbers are noisy at 25 or 30 fps, where the wrist smears: the same
-  clip can read clearly different arm angles when tracking starts on another
-  frame. Film at 60.
+- At 25 or 30 fps contact falls between two pictures, and the arm opens by about
+  30 degrees from one to the next there. No second reading fixes that. Film at 60.
 - No coaching text. If it ever comes, it should send one serve's frames with the
   whole session's medians, and only when the player asks.
 

@@ -22,6 +22,7 @@ import tennis.engine.events.Events
 import tennis.engine.metrics.Metrics
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.PoseTrack
+import tennis.engine.pose.Readings
 import tennis.engine.segment.Candidates
 import tennis.engine.segment.ServeCandidate
 import tennis.engine.session.MetricsCsv
@@ -103,6 +104,8 @@ class Analysis(private val context: Context, private val store: SessionStore) {
             val total = ((BEFORE_S + AFTER_S) * fps).toInt()
             val kept = ArrayList<Triple<ServeCandidate, PoseTrack, Events.ServeEvents>>()
             val rejected = ArrayList<Pair<Double, String>>()
+            val readings = ArrayList<List<Map<String, Double>>>()
+            var third = 0
             candidates.forEachIndexed { i, c ->
                 var tick = 0
                 val track = pose.window(c.index, max(0, c.frame - before), total) {
@@ -112,8 +115,28 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                 val ev = track?.let { Events.detect(it, c.frame, rightHanded = rh, audioOffset = offset) }
                 if (track == null || ev == null) rejected.add(c.time to "no-frames")
                 else if (ev.rejected.isNotEmpty()) rejected.add(c.time to ev.rejected)
-                else kept.add(Triple(c, track, ev))
+                else {
+                    // Read again, and a third time if the two disagree: see `Readings`.
+                    val whole = arrayListOf(track to ev)
+                    val values = arrayListOf(Metrics.serve(track, ev, rh))
+                    for (k in Readings.OPENS_S.indices) {
+                        if (k > 0 && !Readings.disagree(values.first(), values.last())) break
+                        third += k
+                        val (from, count) = Readings.window(ev.contact, fps, k)
+                        val part = pose.window(c.index, from, count, again = true, tick = check) ?: break
+                        val other = Readings.splice(track, part)
+                        val e = Events.detect(other, c.frame, rightHanded = rh, audioOffset = offset)
+                        val v = Metrics.serve(other, e, rh)
+                        if (v.isNotEmpty()) { whole.add(other to e); values.add(v) }
+                    }
+                    val (best, moments) = whole[Readings.central(values)]
+                    kept.add(Triple(c, best, moments))
+                    readings.add(values)
+                }
             }
+            val margins = Readings.margins(readings)
+            Log.i("Analysis", "$title: ${kept.size} serves read again, $third a third time; margins " +
+                margins.entries.joinToString { "${it.key} %.3f".format(it.value) })
             if (kept.isEmpty()) throw nothing(
                 "${candidates.size} possible serves were checked, and none held up as a serve.", rejected)
 
@@ -137,7 +160,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                 progress(Stage.PICTURES, i.toFloat() / kept.size)
                 cut(clip, dir, id, c, track, ev, Metrics.serve(track, ev, rh) + byServe[c.index].orEmpty(), stills)
             }
-            val rows = Metrics.summarise(serves.map { it.values }, setup.angle)
+            val rows = Metrics.summarise(serves.map { it.values }, setup.angle, margins)
             File(dir, "serves.csv").writeText(ServesCsv.serves(candidates))
             File(dir, "checkpoints.csv").writeText(ServesCsv.checkpoints(stills))
             File(dir, "metrics.csv").writeText(MetricsCsv.write(rows))
@@ -146,9 +169,10 @@ class Analysis(private val context: Context, private val store: SessionStore) {
             val session = Session(
                 id, title, recordedAt, setup, fps, clip.width, clip.height, clip.frameCount, ALGO_VERSION,
                 if (clip.hasAudio) "sound" else "pose", serves, rejected,
-                rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n) },
+                rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) },
                 about + Words.toss(kept.size, tosses, metres),
                 Stance.typical(kept.mapNotNull { (_, track, _) -> Stance.of(track, clip.width, clip.height) }),
+                margins = margins,
             )
             store.save(session)
             Log.i("Analysis", "$title: ${pose.timing()}")
@@ -199,7 +223,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
 
     companion object {
         /** Bump when a change moves numbers, so history never compares across it (invariant 8). */
-        const val ALGO_VERSION = 1
+        const val ALGO_VERSION = 2          // 2: the pose crop holds the hand at contact (MotionRoi.PAD)
 
         const val BEFORE_S = 2.5
         // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything

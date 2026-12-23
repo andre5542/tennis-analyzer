@@ -71,8 +71,10 @@ Segmentation and timing
   distance. It lives in `output/<stem>/offset.txt` and is read through
   `events.offset_for()`. After any change, check that the contact metrics got
   tighter. `checkcontact.py` can check it from the ball, side view only.
-- Peak wrist speed is not contact; it lands late. Contact is the highest point
-  of the hitting wrist, or the audio transient.
+- Peak wrist speed is not contact; it lands late. The wrist's highest point is
+  not either; it lands early, the racket still lying back. Contact is the audio
+  transient, or with no sound the straightest arm around that highest point
+  (`segment.CONTACT_DIP`).
 - A silent clip finds its serves from pose, and writes an offset of 0.
 
 Pose
@@ -80,6 +82,16 @@ Pose
   so changing which windows run moves the others slightly. A threshold in that
   band will flip a borderline serve. Report the net, and do not retune a gate
   to win one back.
+- So each accepted serve is read twice, three times when those disagree
+  (`tennis/readings.py`), and its margin is saved. A change between sessions is
+  one bigger than the two medians' margins (`stats.moved`), never a raw
+  difference: with nothing changed, the older half-the-spread rule still called
+  a change on two metrics in five at 5 serves and one in five at 10.
+- The box pose works in has to hold the whole reach. `pose.ROI_PAD` was 1.35,
+  which cut the hand off at contact, and the model guessed the arm 12 degrees
+  too straight without a word. Look at the skeleton on the picture before
+  calling a wobble noise. Landmarks from before are read again
+  (`pose.current`), and nothing compares across the two boxes.
 - `PoseTrack.torso_length` and `body_height()` are **not** true lengths:
   `pose._nanmean` averages a landmark's x with its own y. Thresholds in torsos
   were set on that unit. `TENNIS_TRUE_TORSO=1` turns the correct one on,

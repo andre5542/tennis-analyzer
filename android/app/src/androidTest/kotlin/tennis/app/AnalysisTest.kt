@@ -83,6 +83,7 @@ class AnalysisTest {
         assertEquals("sound", s.foundBy)
         assertEquals(3, s.serves.size)
         assertTrue("medians for ${s.metrics.map { it.id }}", s.metrics.size >= 8)
+        assertTrue("margins ${s.margins}", s.margins.size >= 8 && s.metrics.any { it.reading > 0 })
     }
 
     /** The same session with tosses of known height drawn over it. */

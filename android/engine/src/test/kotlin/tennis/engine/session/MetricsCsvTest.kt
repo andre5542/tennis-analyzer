@@ -19,7 +19,8 @@ class MetricsCsvTest {
             val perServe = (0 until n).map { i ->
                 values.filterValues { i < it.size }.mapValues { it.value[i] }
             }
-            assertEquals(case["expected"].asString(), MetricsCsv.write(Metrics.summarise(perServe, "side")),
+            val reading = (case["reading"] as Json.Obj).map.mapValues { it.value.asDouble() }
+            assertEquals(case["expected"].asString(), MetricsCsv.write(Metrics.summarise(perServe, "side", reading)),
                          case["name"].asString())
         }
     }

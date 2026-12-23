@@ -18,11 +18,14 @@ object MetricsCsv {
     private const val EOL = "\r\n"
 
     fun write(rows: List<Metrics.Row>): String = buildString {
-        append("metric,median,iqr,min,max,n").append(EOL)
+        val read = rows.any { it.reading > 0 }
+        append("metric,median,iqr,min,max,n" + if (read) ",reading" else "").append(EOL)
         // The desktop keeps the toss in a file of its own, `toss.csv`.
         for (r in rows) if (!r.id.startsWith("toss_")) {
             append(listOf(field(r.name), py3(r.median), py3(r.iqr), py3(r.min), py3(r.max),
-                          r.n.toString()).joinToString(",")).append(EOL)
+                          r.n.toString()).joinToString(","))
+            if (read) append(if (r.reading > 0) "," + py3(r.reading) else ",")
+            append(EOL)
         }
     }
 
