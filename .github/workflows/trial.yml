@@ -1,0 +1,26 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - {id: pexels-4902139, clip: data/side_sample-pexels-4902139.mp4, cams: 4, takes: 8}
+          - {id: pexels-4902161, clip: data/rear_sample-pexels-4902161.mp4, cams: 3, takes: 4}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg libegl1 libgles2 >/dev/null
+          pip install -q -r requirements.txt
+          mkdir -p models data
+          curl -sfL -o models/pose_landmarker_full.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          python samples.py fetch ${{ matrix.id }}
+          python trial_margin.py ${{ matrix.clip }} ${{ matrix.cams }} ${{ matrix.takes }} 2>/dev/null
