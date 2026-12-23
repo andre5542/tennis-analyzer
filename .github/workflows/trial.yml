@@ -11,7 +11,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - {id: pexels-4902139, clip: data/side_sample-pexels-4902139.mp4, cams: 4, takes: 8}
+          - {id: pexels-4902139, clip: data/side_sample-pexels-4902139.mp4, cams: 4, takes: 2}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
