@@ -120,6 +120,10 @@ The ball
 - Motion and colour fail on different footage, so both run and the better
   measurement is kept. Anything else may only fill a gap (`ball.resolve`),
   because a detector that helps one session can hurt another.
+- Motion is the difference with the picture before and with the one after, both.
+  One of them alone shows a fast ball twice and put the toss 6 to 8 cm too low.
+- A network trained on match footage (GridTrackNet) was tried for the toss: it
+  beat the old motion detector and adds nothing to this one, for 6 s a serve.
 - `toss.csv` contains rejected rows, with the reason in `rejected`. Filter
   before counting.
 - Everything in metres is divided by `px_per_m`, which comes from the toss.

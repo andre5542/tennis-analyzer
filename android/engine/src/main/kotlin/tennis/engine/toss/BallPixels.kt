@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 
 /**
  * Where the ball may be in one picture, by the two ways of `tennis/ball.py`: hue, and movement
- * since the picture before. They fail on different footage, which is why there are two; its module
+ * against the pictures before and after. They fail on different footage, which is why there are two; its module
  * docstring has the measurements. Pictures are packed ARGB, only the rows above the shoulders.
  *
  * The arithmetic is OpenCV's 8-bit arithmetic, step for step (`toss/pixels.json`). One known
@@ -59,9 +59,12 @@ object BallPixels {
         return out
     }
 
-    /** The roundest thing that moved between two pictures, or null. */
-    fun moved(frame: Int, before: IntArray, now: IntArray, w: Int, h: Int): Blob? {
-        val mask = BooleanArray(w * h) { abs(now[it] - before[it]) > DIFF_THRESHOLD }
+    /**
+     * The roundest thing in [now], picture [frame], that is in neither [before] nor [after]; or
+     * null. `ball.detect` says why both: against one of them, a ball shows where it was as well.
+     */
+    fun moved(frame: Int, before: IntArray, now: IntArray, after: IntArray, w: Int, h: Int): Blob? {
+        val mask = BooleanArray(w * h) { abs(now[it] - before[it]) > DIFF_THRESHOLD && abs(after[it] - now[it]) > DIFF_THRESHOLD }
         var best: Blob? = null
         // `findContours` hands its shapes back last found first, which settles who wins a tie.
         for (b in blobs(open(mask, w, h, 1, 0), w).asReversed()) {

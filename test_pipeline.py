@@ -475,6 +475,25 @@ def test_run_splitting_is_a_speed_not_a_step() -> None:
 
 
 
+def test_a_fast_ball_is_seen_where_it_is_not_where_it_was() -> None:
+    import cv2
+
+    with tempfile.TemporaryDirectory() as tmp:
+        written, at = {}, {}
+        for i in range(10):
+            img = np.full((400, 300, 3), (90, 110, 60), np.uint8)
+            at[i] = 30 + 30 * i                  # three times its own width
+            cv2.circle(img, (150, at[i]), 5, (70, 225, 205), -1)
+            written[i] = Path(tmp) / f"{i}.png"
+            cv2.imwrite(str(written[i]), img)
+        t = ball.detect(None, 0, 10, tmp, search_below=400, written=written)
+    check("a fast ball is found in every picture that has one either side",
+          list(t.frames) == list(range(1, 9)), str(t.frames))
+    check("and never where it was a picture earlier",
+          all(abs(y - at[int(f)]) < 1.5 for f, y in zip(t.frames, t.y)),
+          str(list(t.y)))
+
+
 def test_colour_finds_the_ball_where_motion_cannot() -> None:
     """The second toss detector, on frames where differencing has nothing.
 
@@ -2622,6 +2641,7 @@ def main() -> int:
     print("            ");           test_toss_survives_junk_glued_to_the_seed()
     print("            ");           test_run_splitting_is_a_speed_not_a_step()
     print("            ");           test_colour_finds_the_ball_where_motion_cannot()
+    print("              ");         test_a_fast_ball_is_seen_where_it_is_not_where_it_was()
     print("outcome gestures");       test_gesture_signals()
     print("ball speed");             test_ballspeed_direction_gate()
     print("            ");           test_ballspeed_gates_are_denominated_in_time_not_frames()
