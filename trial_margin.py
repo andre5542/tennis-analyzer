@@ -43,9 +43,9 @@ for c in found:
             end = lead + int(fps)
             first = max(0, lead - int(2.5 * fps))
             wins = [(0, first, end - first)]
-            G = [1, 1.03, 1.06, 1.1, 1.2, 1.35, 1.6, 9]
-            boxes = [(g, 0, 0) for g in G]
-            wins = [(k, first + int(.3 * fps), end - first - int(.3 * fps)) for k in range(len(G))]
+            boxes = [(4 / 3, 0, 0)] * 5 + [(1, 0, 0)]
+            wins += [(k, first + int(.3 * fps) + k * step, end - first - int(.3 * fps) - k * step) for k in range(1, 5)]
+            wins += [(5, first, end - first)]
             t0 = time.time()
             tracks = pose.analyse_windows(i, wins, M, boxes=boxes)
             for t in tracks:
@@ -55,21 +55,3 @@ for c in found:
                 blob = base64.b64encode(zlib.compress(a.tobytes(), 9)).decode()
                 print("TRACK", json.dumps([src.stem, c.index, cam, take, t.serve_index, t.start_frame, lead, a.shape[0], round(time.time() - t0, 1)]), blob)
             sys.stdout.flush()
-            if take == 0:
-                import cv2
-                from tennis import events
-                cap = cv2.VideoCapture(str(p))
-                pics = [cap.read()[1] for _ in range(lead + 12)]
-                for off in (-3, -1, 0, 1):
-                    im = pics[lead + off].copy()
-                    for t, col in ((tracks[0], (0, 0, 255)), (tracks[4], (0, 255, 0)), (tracks[7], (255, 160, 0))):
-                        k = lead + off - t.start_frame
-                        pts = t.xy[k][[12, 14, 16]]
-                        if np.isfinite(pts).all():
-                            for a1, b1 in zip(pts[:-1], pts[1:]):
-                                cv2.line(im, tuple(int(v) for v in a1), tuple(int(v) for v in b1), col, 1, cv2.LINE_AA)
-                    m = tracks[4].xy[lead + off - tracks[4].start_frame][[12, 14, 16]].mean(0)
-                    cx, cy = (int(v) for v in m)
-                    cut = im[max(0, cy - 130):cy + 130, max(0, cx - 130):cx + 130]
-                    cut = cv2.resize(cut, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-                    print("PIC", cam, off, base64.b64encode(cv2.imencode(".jpg", cut, [1, 80])[1]).decode())
