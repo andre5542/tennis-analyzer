@@ -13,32 +13,33 @@ android/app/src/main/assets/*.tflite
 android/app/src/androidTest/assets/
 clips/
 
-# Media of any kind never belongs in this repo, wherever it sits.
-*.mp4
-*.mov
-*.m4v
-*.avi
-*.mkv
-*.webm
-*.3gp
-*.wav
-*.m4a
-*.aac
-*.mp3
-*.flac
-*.ogg
-*.opus
-*.npz
-*.npy
-*.jpg
-*.jpeg
-*.png
-*.gif
-*.webp
-*.heic
-*.bmp
-*.tif
-*.tiff
+# Media of any kind never belongs in this repo, wherever it sits. Cameras and
+# phones also write the ending in capitals.
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[mM]4[vV]
+*.[aA][vV][iI]
+*.[mM][kK][vV]
+*.[wW][eE][bB][mM]
+*.3[gG][pP]
+*.[wW][aA][vV]
+*.[mM]4[aA]
+*.[aA][aA][cC]
+*.[mM][pP]3
+*.[fF][lL][aA][cC]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[nN][pP][zZ]
+*.[nN][pP][yY]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[gG][iI][fF]
+*.[wW][eE][bB][pP]
+*.[hH][eE][iI][cC]
+*.[bB][mM][pP]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
 
 # Analysis of a specific player's serve - not documentation of the pipeline
 FINDINGS.md
@@ -59,6 +60,9 @@ __pycache__/
 .env.production
 
 # Signing keys (android/SIGNING.md).
-*.p12
-*.jks
-*.keystore
+*.[pP]12
+*.[jJ][kK][sS]
+*.[kK][eE][yY][sS][tT][oO][rR][eE]
+*.[pP][fF][xX]
+*.base64
+*.b64
