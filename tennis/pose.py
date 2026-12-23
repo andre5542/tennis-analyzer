@@ -273,8 +273,8 @@ def _motion_roi(frames: np.ndarray, pad: float = 1.35) -> tuple[int, int, int, i
 
 def analyse_windows(info: VideoInfo, windows: list[tuple[int, int, int]],
                     model_path: str | Path, progress=None,
-                    checkpoint=None, checkpoint_every: int = 25
-                    ) -> list[PoseTrack]:
+                    checkpoint=None, checkpoint_every: int = 25,
+                    boxes=None) -> list[PoseTrack]:
     """Run pose over `windows` of (serve_index, start_frame, n_frames).
 
     `checkpoint(tracks)` is called periodically so a failure late in a long
@@ -307,6 +307,13 @@ def analyse_windows(info: VideoInfo, windows: list[tuple[int, int, int]],
             scale = info.width / 320
             x0, y0 = int(sx0 * scale), int(sy0 * scale)
             x1, y1 = int(sx1 * scale), int(sy1 * scale)
+            if boxes:
+                g, dx, dy = boxes[n]
+                bw, bh = x1 - x0, y1 - y0
+                cx, cy = (x0 + x1) / 2 + dx * bw, (y0 + y1) / 2 + dy * bh
+                x0, y0 = max(0, int(cx - bw * g / 2)), max(0, int(cy - bh * g / 2))
+                x1 = min(info.width, int(cx + bw * g / 2))
+                y1 = min(info.height, int(cy + bh * g / 2))
 
             # Pass B: full-res pose inside the ROI, streamed a frame at a
             # time and cropped by ffmpeg. See `_iter_window_crop`.

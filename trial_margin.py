@@ -43,9 +43,13 @@ for c in found:
             end = lead + int(fps)
             first = max(0, lead - int(2.5 * fps))
             wins = [(0, first, end - first)]
-            wins += [(k, first + int(.3 * fps) + k * step, end - first - int(.3 * fps) - k * step) for k in range(1, 5)]
+            B = [(1, 0, 0), (1.08, .02, -.02), (1.16, -.03, .02), (1.12, 0, .03), (1.22, .02, 0)]
+            wins += [(k, first + int(.3 * fps) + (k % 3) * step, end - first - int(.3 * fps) - (k % 3) * step) for k in range(1, 5)]
+            wins += [(4 + k, first + int(.3 * fps) + step, end - first - int(.3 * fps) - step) for k in range(1, 5)]
+            boxes = B + B[1:]
+            wins0 = [(k, first + int(.3 * fps) + k * step, end - first - int(.3 * fps) - k * step) for k in range(1, 5)]
             t0 = time.time()
-            tracks = pose.analyse_windows(i, wins, M)
+            tracks = pose.analyse_windows(i, wins, M, boxes=boxes)
             for t in tracks:
                 a = np.concatenate([t.xy[:, KEEP], t.visibility[:, KEEP, None] * 1000], axis=2)
                 a = np.where(np.isfinite(a), np.round(a * 8), -32768).astype(np.int32)
