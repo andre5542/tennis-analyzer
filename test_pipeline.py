@@ -475,6 +475,37 @@ def test_run_splitting_is_a_speed_not_a_step() -> None:
 
 
 
+def test_a_landing_is_timed_by_its_sound() -> None:
+    import soundfile as sf
+
+    import soundspeed
+
+    rng = np.random.default_rng(1)
+    sr = 44100
+    x = rng.normal(0, 0.01, sr * 6)
+
+    def click(t, loud, hz):
+        k = np.arange(int(0.2 * sr))
+        x[int(t * sr):][:len(k)] += (loud * np.exp(-k / sr / 0.02)
+                                     * np.sin(2 * np.pi * hz * k / sr))
+
+    click(1.0, 0.8, 3500)                       # the strike
+    click(1.55, 0.05, 500)                      # a thud sixteen times fainter
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "a.wav"
+        sf.write(wav, x, sr)
+        on, step = soundspeed.onsets(wav)
+    sharp, after = soundspeed.loudest(on[0], step, 1.0)
+    quiet, _ = soundspeed.loudest(on[0], step, 1.0 + soundspeed.QUIET_S)
+    check("the thud is found where it is", abs(after - 0.55) < 0.02, f"{after}")
+    check("and stands out from the same wait with no thud", sharp > 2 * quiet,
+          f"{sharp:.2f} against {quiet:.2f}")
+    check("a later landing is a slower serve",
+          soundspeed.speed_kmh(0.5, 6) > soundspeed.speed_kmh(0.7, 6))
+    check("and a phone further from the player hears the landing sooner",
+          soundspeed.speed_kmh(0.5, 12) < soundspeed.speed_kmh(0.5, 6))
+
+
 def test_a_fast_ball_is_seen_where_it_is_not_where_it_was() -> None:
     import cv2
 
@@ -2642,6 +2673,7 @@ def main() -> int:
     print("            ");           test_run_splitting_is_a_speed_not_a_step()
     print("            ");           test_colour_finds_the_ball_where_motion_cannot()
     print("              ");         test_a_fast_ball_is_seen_where_it_is_not_where_it_was()
+    print("landing by ear");        test_a_landing_is_timed_by_its_sound()
     print("outcome gestures");       test_gesture_signals()
     print("ball speed");             test_ballspeed_direction_gate()
     print("            ");           test_ballspeed_gates_are_denominated_in_time_not_frames()
