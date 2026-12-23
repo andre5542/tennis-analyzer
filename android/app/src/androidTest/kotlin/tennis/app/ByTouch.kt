@@ -1,0 +1,80 @@
+package tennis.app
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.FileOutputStream
+
+/** Works the app the way a player does: by the words on screen, so a label nobody can act on fails a test. */
+abstract class ByTouch {
+    protected val inst = InstrumentationRegistry.getInstrumentation()
+    protected val target = inst.targetContext
+    protected val ui = inst.uiAutomation
+    protected val shots = File(target.filesDir, "screens")
+
+    private fun nodes(n: AccessibilityNodeInfo?): Sequence<AccessibilityNodeInfo> = sequence {
+        if (n == null) return@sequence
+        yield(n)
+        for (i in 0 until n.childCount) yieldAll(nodes(n.getChild(i)))
+    }
+
+    /** What is on screen now. The service caches what it saw, and a title that changed in place stays old there. */
+    private fun root(): AccessibilityNodeInfo? {
+        if (android.os.Build.VERSION.SDK_INT >= 34) ui.clearCache()
+        return ui.rootInActiveWindow
+    }
+
+    protected fun find(text: String): AccessibilityNodeInfo? =
+        nodes(root()).firstOrNull { it.text?.toString()?.startsWith(text) == true }
+
+    protected fun waitFor(text: String, seconds: Int = 15): AccessibilityNodeInfo {
+        val end = SystemClock.elapsedRealtime() + seconds * 1000
+        var way = DOWN
+        while (SystemClock.elapsedRealtime() < end) {
+            // A new screen gets a moment to draw before anything on it is moved.
+            repeat(4) { find(text)?.let { return it }; SystemClock.sleep(200) }
+            // Lists only build what is near the screen, so look down to the end, then back up, like anyone
+            // would. By direction, not class: a row of buttons scrolls too, and pushing it along hides the
+            // one being looked for, while a list reports no scrolling class at all.
+            val page = nodes(root()).firstOrNull { way in it.actionList }
+            if (page != null) page.performAction(way.id) else way = if (way == DOWN) UP else DOWN
+        }
+        shoot("lost")
+        throw AssertionError("never saw \"$text\"; on screen: " +
+            nodes(root()).mapNotNull { it.text }.joinToString(" | "))
+    }
+
+    /** What a finger on [text] would press, read afresh: the service caches nodes, enabled or not. */
+    protected fun pressable(text: String): AccessibilityNodeInfo? {
+        var n: AccessibilityNodeInfo? = waitFor(text)
+        while (n != null) {
+            n.refresh()
+            if (n.isClickable) return n.takeIf { it.isEnabled }
+            n = n.parent
+        }
+        return null
+    }
+
+    protected fun tap(text: String) {
+        val end = SystemClock.elapsedRealtime() + 5000
+        while (true) {
+            if (pressable(text)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) break
+            if (SystemClock.elapsedRealtime() > end) { shoot("stuck"); throw AssertionError("\"$text\" cannot be tapped") }
+            SystemClock.sleep(300)
+        }
+        SystemClock.sleep(600)
+    }
+
+    protected fun shoot(name: String) {
+        SystemClock.sleep(500)
+        shots.mkdirs()
+        ui.takeScreenshot()?.let { b -> FileOutputStream(File(shots, "$name.jpg")).use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
+    }
+
+    private companion object {
+        val DOWN: AccessibilityNodeInfo.AccessibilityAction = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+        val UP: AccessibilityNodeInfo.AccessibilityAction = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+    }
+}

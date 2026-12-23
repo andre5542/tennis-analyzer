@@ -1,0 +1,65 @@
+name: tests
+
+# Once a change, not twice: a push to a pull request's branch used to run both.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+      - name: Pipeline tests (synthetic, no footage)
+        run: python test_pipeline.py
+      - name: Report JavaScript tests (skip without a report)
+        run: python test_report_js.py
+      - name: The Kotlin port's fixtures still say what the Python does
+        run: if [ -f fixtures.py ]; then python fixtures.py --check; fi
+
+  android-engine:
+    # The Kotlin port's JVM tests: DSP kernels, segmentation, events and
+    # metrics against fixtures generated from the Python pipeline.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for the Android project
+        id: has
+        run: echo "android=$([ -f android/gradlew ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        if: steps.has.outputs.android == 'yes'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.has.outputs.android == 'yes'
+        with:
+          cache-read-only: false
+      - name: Engine tests (JVM, no device)
+        if: steps.has.outputs.android == 'yes'
+        working-directory: android
+        run: ./gradlew --no-daemon :engine:test
+      - name: Debug APK builds
+        if: steps.has.outputs.android == 'yes'
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug

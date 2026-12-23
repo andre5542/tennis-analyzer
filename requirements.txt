@@ -1,0 +1,11 @@
+# Pinned so a fresh checkout and CI get the versions the tests were run on.
+# setup.sh installs from this file. Python 3.12 (mediapipe has no wheels for
+# newer interpreters at the time of pinning).
+mediapipe==1.5.0
+opencv-python==5.1.0.95
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+pillow==13.0.0
+tqdm==4.70.2
+pyyaml==6.0.5

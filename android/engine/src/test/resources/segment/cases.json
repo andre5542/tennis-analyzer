@@ -1,0 +1,248 @@
+{
+ "gap": 1.6,
+ "min_strength": 0.45,
+ "cases": [
+  {
+   "name": "single_serve_no_split",
+   "note": "One group, one strike -- _split must return it unchanged.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 10.0,
+     "strength": 0.5,
+     "hf_ratio": 1.5
+    },
+    {
+     "time": 10.4,
+     "strength": 0.48,
+     "hf_ratio": 1.4
+    },
+    {
+     "time": 10.9,
+     "strength": 0.9,
+     "hf_ratio": 6.0
+    }
+   ],
+   "expected_groups": [
+    [
+     10.0,
+     10.4,
+     10.9
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     10.0,
+     10.4,
+     10.9
+    ]
+   ],
+   "expected_picks": [
+    10.9
+   ]
+  },
+  {
+   "name": "two_strikes_one_group",
+   "note": "Consecutive gaps (0.35, 0.35, 1.30, 0.40) all stay under `gap` so `_group` keeps this as ONE run, but the two strikes at 20.70 and 22.40 are 1.70s apart -- over `gap` -- so `_split` must still break it into two sub-groups, each keeping its own strike as the pick, even though `_group` alone could not see the two serves.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 20.0,
+     "strength": 0.58,
+     "hf_ratio": 1.3
+    },
+    {
+     "time": 20.35,
+     "strength": 0.49,
+     "hf_ratio": 1.2
+    },
+    {
+     "time": 20.7,
+     "strength": 0.85,
+     "hf_ratio": 6.5
+    },
+    {
+     "time": 22.0,
+     "strength": 0.5,
+     "hf_ratio": 1.4
+    },
+    {
+     "time": 22.4,
+     "strength": 0.83,
+     "hf_ratio": 6.2
+    }
+   ],
+   "expected_groups": [
+    [
+     20.0,
+     20.35,
+     20.7,
+     22.0,
+     22.4
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     20.0,
+     20.35,
+     20.7,
+     22.0
+    ],
+    [
+     22.4
+    ]
+   ],
+   "expected_picks": [
+    20.7,
+    22.4
+   ]
+  },
+  {
+   "name": "assign_to_suppressor_not_nearest",
+   "note": "31.30 is 0.45s from B (31.75) and 1.30s from A (30.00) -- nearest by raw distance is B -- but it is louder (0.70) than B (0.60), so NMS suppresses it under A and it must be assigned to A's sub-group. A nearest-neighbour assignment would instead put it with B, and B's own max(strength) would then report 31.30 as B's contact instead of the real 31.75.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 30.0,
+     "strength": 0.9,
+     "hf_ratio": 6.0
+    },
+    {
+     "time": 31.3,
+     "strength": 0.7,
+     "hf_ratio": 5.0
+    },
+    {
+     "time": 31.75,
+     "strength": 0.6,
+     "hf_ratio": 1.2
+    }
+   ],
+   "expected_groups": [
+    [
+     30.0,
+     31.3,
+     31.75
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     30.0,
+     31.3
+    ],
+    [
+     31.75
+    ]
+   ],
+   "expected_picks": [
+    30.0,
+    31.75
+   ]
+  },
+  {
+   "name": "single_transient",
+   "note": "Nothing to split -- returns the group unchanged.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 40.0,
+     "strength": 0.5,
+     "hf_ratio": 2.0
+    }
+   ],
+   "expected_groups": [
+    [
+     40.0
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     40.0
+    ]
+   ],
+   "expected_picks": [
+    40.0
+   ]
+  },
+  {
+   "name": "two_transients_collapse_to_one_peak",
+   "note": "Both within `gap` of the stronger one -- NMS leaves a single peak, so _split falls back to returning the whole group unsplit.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 50.0,
+     "strength": 0.7,
+     "hf_ratio": 3.0
+    },
+    {
+     "time": 50.5,
+     "strength": 0.55,
+     "hf_ratio": 2.0
+    }
+   ],
+   "expected_groups": [
+    [
+     50.0,
+     50.5
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     50.0,
+     50.5
+    ]
+   ],
+   "expected_picks": [
+    50.0
+   ]
+  },
+  {
+   "name": "weak_transient_filtered_before_grouping",
+   "note": "The 0.10 transient is below min_strength and must not appear in any expected_group or expected_subgroup, and must not merge the two real strikes into one run just by existing between them.",
+   "gap": 1.6,
+   "min_strength": 0.45,
+   "input": [
+    {
+     "time": 60.0,
+     "strength": 0.9,
+     "hf_ratio": 6.0
+    },
+    {
+     "time": 61.0,
+     "strength": 0.1,
+     "hf_ratio": 1.0
+    },
+    {
+     "time": 63.0,
+     "strength": 0.85,
+     "hf_ratio": 5.5
+    }
+   ],
+   "expected_groups": [
+    [
+     60.0
+    ],
+    [
+     63.0
+    ]
+   ],
+   "expected_subgroups": [
+    [
+     60.0
+    ],
+    [
+     63.0
+    ]
+   ],
+   "expected_picks": [
+    60.0,
+    63.0
+   ]
+  }
+ ]
+}

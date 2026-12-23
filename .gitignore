@@ -1,0 +1,64 @@
+# Footage and derived artefacts - large, regenerable, personal
+data/
+output/
+cache/
+ref/
+reference/
+tmp/
+models/
+
+# Models and test clips the Android build downloads; never committed.
+android/app/src/main/assets/*.task
+android/app/src/main/assets/*.tflite
+android/app/src/androidTest/assets/
+clips/
+
+# Media of any kind never belongs in this repo, wherever it sits.
+*.mp4
+*.mov
+*.m4v
+*.avi
+*.mkv
+*.webm
+*.3gp
+*.wav
+*.m4a
+*.aac
+*.mp3
+*.flac
+*.ogg
+*.opus
+*.npz
+*.npy
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.heic
+*.bmp
+*.tif
+*.tiff
+
+# Analysis of a specific player's serve - not documentation of the pipeline
+FINDINGS.md
+COACH_REVIEW.md
+NEXT_SESSION.md
+IDEAS.md
+RESUME.md
+FLAGGED.md
+REVIEW.md
+
+# Environment
+.venv/
+__pycache__/
+*.pyc
+
+.env
+.env.local
+.env.production
+
+# Signing keys (android/SIGNING.md).
+*.p12
+*.jks
+*.keystore

@@ -1,0 +1,142 @@
+name: android release
+
+# The app to install on a phone. Built, signed (android/SIGNING.md), and tried:
+# a second build has to install over the first and keep its sessions.
+#
+# versionCode is this workflow's run number, and Android refuses a lower one
+# over a higher one. Renaming this file starts the count again at 1: add an
+# offset below if that ever happens.
+
+# A build to install is asked for with a tag, `app-` and anything:
+#   git tag app-2 origin/main && git push origin app-2
+# On a pull request, the label `release` tries the whole of it with a made-up key.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["app-*"]
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: release-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release'
+    # No key in here: Gradle and its plugins never run beside it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Model
+        run: |
+          mkdir -p android/app/src/main/assets out
+          curl -sfL -o android/app/src/main/assets/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+      - name: Build it, then the version after it
+        working-directory: android
+        env:
+          N: ${{ github.run_number }}
+          # Only whether there is a key, never the key. A space stands for "no suffix",
+          # because an empty string would fall through the ||.
+          SUFFIX: ${{ (startsWith(github.ref, 'refs/tags/app-') && (secrets.ANDROID_KEYSTORE_BASE64 != '' || secrets.ANDROID_KEYSTORE_PASSWORD != '')) && ' ' || '-temporary-key' }}
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          for n in $((N + 1)) $N; do
+            ./gradlew --no-daemon :app:assembleRelease -PappVersionCode=$n -PappVersionName="0.1.$n${SUFFIX// /}"
+            cp $apk ../out/$n.apk
+          done
+          mv ../out/$N.apk ../out/app.apk
+          mv ../out/$((N + 1)).apk ../out/next.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: out/
+          retention-days: 1
+
+  upgrade:
+    # With keys made up on the spot, through the same script. It cannot come out
+    # otherwise between two tags unless signing changed, so it is not paid for each time.
+    needs: build
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: out
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Signing, right and wrong
+        run: bash android/scripts/test_sign.sh out/app.apk out/next.apk out/signed
+      - name: Clip
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2
+          pip install -r requirements.txt
+          python samples.py fetch pexels-4902139
+      - name: Enable KVM
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: One version over another
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 3000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 android/scripts/upgrade_test.py out/signed data/side_sample-pexels-4902139.mp4
+
+  sign:
+    # The only job that is given the key, and only for a tag. It runs
+    # nothing but GitHub's own actions and sign.sh.
+    needs: [build, upgrade]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.upgrade.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: out
+      - name: Sign
+        id: sign
+        shell: bash          # with pipefail, or a refusal would be lost behind tee
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/app-') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/app-') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: |
+          bash android/scripts/sign.sh out/app.apk "tennis-0.1.${{ github.run_number }}.apk" | tee said
+          kind=$(cat *.key-kind)
+          echo "name=$([ "$kind" = lasting ] && echo tennis-app || echo tennis-app-TEMPORARY-KEY)" >> "$GITHUB_OUTPUT"
+          { echo "Version 0.1.${{ github.run_number }}, signed with a **$kind** key."; echo; sed 's/^/    /' said; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.sign.outputs.name }}
+          path: tennis-*.apk
+          if-no-files-found: error
+          retention-days: 30

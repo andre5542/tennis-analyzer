@@ -1,0 +1,211 @@
+package tennis.app.pipeline
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import tennis.app.audio.ClipAudio
+import tennis.app.ml.PosePass
+import tennis.app.ml.PoseRunner
+import tennis.app.store.MetricRow
+import tennis.app.store.Serve
+import tennis.app.store.Session
+import tennis.app.store.SessionStore
+import tennis.app.store.Setup
+import tennis.app.ui.Words
+import tennis.app.video.Clip
+import tennis.app.video.FootageCheck
+import tennis.engine.capture.Stance
+import tennis.engine.crop.Crop
+import tennis.engine.crop.CropBox
+import tennis.engine.events.Events
+import tennis.engine.metrics.Metrics
+import tennis.engine.pose.Landmark
+import tennis.engine.pose.PoseTrack
+import tennis.engine.segment.Candidates
+import tennis.engine.segment.ServeCandidate
+import tennis.engine.session.MetricsCsv
+import tennis.engine.session.ServesCsv
+import tennis.engine.session.TossCsv
+import tennis.engine.toss.Toss
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * `analyse.py` on the phone: one clip in, one session folder out.
+ *
+ * Sound finds where serves may be, pose decides which are, the checkpoint rules find the four
+ * moments of each, and the pictures are cut out around the player. A clip with no sound finds its
+ * serves from pose alone, as the desktop does.
+ */
+class Analysis(private val context: Context, private val store: SessionStore) {
+    enum class Stage(val label: String) {
+        OPEN("Opening the video"),
+        LISTEN("Listening for serves"),
+        WATCH("Watching each serve"),
+        TOSS("Following the ball"),
+        PICTURES("Saving the pictures"),
+    }
+
+    class Cancelled : Exception()
+
+    /** The clip was read, but holds nothing to show. The message is for the player. */
+    class NothingFound(message: String, val rejected: List<Pair<Double, String>>) : Exception(message)
+
+    fun run(
+        uri: Uri,
+        id: String,
+        title: String,
+        recordedAt: Long,
+        setup: Setup,
+        cancelled: () -> Boolean = { false },
+        progress: (Stage, Float) -> Unit = { _, _ -> },
+    ): Session {
+        val check = { if (cancelled()) throw Cancelled() }
+        progress(Stage.OPEN, 0f)
+        val clip = Clip(context, uri)
+        val rh = setup.rightHanded
+        val fps = clip.fps
+        val footage = FootageCheck.check(context, uri, clip, check)
+        Log.i("Analysis", "$title: %.2f fps, slowed %.1f, unsteady %s, moved at %s".format(footage.fps, footage.slowed, footage.unsteady, footage.movedAt))
+        val about = Words.footage(footage)
+        // Slow motion looks like nobody swinging, so the reason belongs with the empty result.
+        fun nothing(message: String, rejected: List<Pair<Double, String>>) =
+            NothingFound((listOf(message) + if (footage.slowed > 1 || footage.unsteady) about else emptyList()).joinToString("\n\n"), rejected)
+
+        PoseRunner(context).use { runner ->
+            val pose = PosePass(clip, runner)
+            val candidates: List<ServeCandidate>
+            val offset: Int?
+            if (clip.hasAudio) {
+                progress(Stage.LISTEN, 0f)
+                val heard = try { ClipAudio.listen(clip, cancelled) } catch (e: InterruptedException) { throw Cancelled() }
+                candidates = Candidates.fromAudio(heard.transients, fps).filter { it.frame in 0 until clip.frameCount }
+                offset = null
+            } else {
+                var done = 0
+                val track = pose.wholeClip {
+                    check()
+                    progress(Stage.LISTEN, ++done / (2f * clip.frameCount))
+                }
+                candidates = Candidates.fromPose(track, clip.height, rh)
+                offset = 0          // contact came from the pose itself; no sound had to travel
+            }
+            check()
+            if (candidates.isEmpty()) throw nothing(
+                if (clip.hasAudio) "No ball strikes were heard in this video."
+                else "This video has no sound, and nobody swings overhead in it.", emptyList())
+
+            val before = (BEFORE_S * fps).toInt()
+            val total = ((BEFORE_S + AFTER_S) * fps).toInt()
+            val kept = ArrayList<Triple<ServeCandidate, PoseTrack, Events.ServeEvents>>()
+            val rejected = ArrayList<Pair<Double, String>>()
+            candidates.forEachIndexed { i, c ->
+                var tick = 0
+                val track = pose.window(c.index, max(0, c.frame - before), total) {
+                    check()
+                    progress(Stage.WATCH, (i + min(1f, ++tick / (2f * total))) / candidates.size)
+                }
+                val ev = track?.let { Events.detect(it, c.frame, rightHanded = rh, audioOffset = offset) }
+                if (track == null || ev == null) rejected.add(c.time to "no-frames")
+                else if (ev.rejected.isNotEmpty()) rejected.add(c.time to ev.rejected)
+                else kept.add(Triple(c, track, ev))
+            }
+            if (kept.isEmpty()) throw nothing(
+                "${candidates.size} possible serves were checked, and none held up as a serve.", rejected)
+
+            val began = System.nanoTime()
+            val seen = kept.mapIndexedNotNull { i, (c, track, ev) ->
+                progress(Stage.TOSS, i.toFloat() / kept.size)
+                TossPass.look(clip, c.index, track, ev, rh, check)
+            }
+            val tosses = Toss.resolve(seen, fps, footage.slowed)
+            // Gravity is the ruler, and slow motion bends it.
+            val metres = footage.slowed < 1.2 && Toss.believable(tosses, seen)
+            val netward = Toss.netward(kept.map { (_, track, ev) -> track to ev.contact }, rh)
+            val byServe = tosses.results.associate { it.serve to Toss.values(it, metres, setup.angle, netward) }
+            Log.i("Analysis", "$title: toss in ${(System.nanoTime() - began) / 1_000_000} ms, scale ${tosses.scale}, torso ${Toss.torsoM(tosses, seen)} m, net $netward, " +
+                tosses.results.joinToString { "${it.serve} ${it.rejected.ifEmpty { "%.2f m, %.2f".format(it.apexHeightM, it.xAtContact) }} ${tosses.detectors[it.serve]}" })
+
+            val dir = store.dir(id).apply { mkdirs() }
+            val stills = ArrayList<ServesCsv.Still>()
+            val serves = kept.mapIndexed { i, (c, track, ev) ->
+                check()
+                progress(Stage.PICTURES, i.toFloat() / kept.size)
+                cut(clip, dir, id, c, track, ev, Metrics.serve(track, ev, rh) + byServe[c.index].orEmpty(), stills)
+            }
+            val rows = Metrics.summarise(serves.map { it.values }, setup.angle)
+            File(dir, "serves.csv").writeText(ServesCsv.serves(candidates))
+            File(dir, "checkpoints.csv").writeText(ServesCsv.checkpoints(stills))
+            File(dir, "metrics.csv").writeText(MetricsCsv.write(rows))
+            File(dir, "toss.csv").writeText(TossCsv.write(tosses, if (metres) "" else Toss.torsoM(tosses, seen)?.let(TossCsv::flag).orEmpty()))
+
+            val session = Session(
+                id, title, recordedAt, setup, fps, clip.width, clip.height, clip.frameCount, ALGO_VERSION,
+                if (clip.hasAudio) "sound" else "pose", serves, rejected,
+                rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n) },
+                about + Words.toss(kept.size, tosses, metres),
+                Stance.typical(kept.mapNotNull { (_, track, _) -> Stance.of(track, clip.width, clip.height) }),
+            )
+            store.save(session)
+            Log.i("Analysis", "$title: ${pose.timing()}")
+            progress(Stage.PICTURES, 1f)
+            return session
+        }
+    }
+
+    /** One serve's pictures: a strip from the wind-up to the follow-through, cropped to the player. */
+    private fun cut(clip: Clip, dir: File, id: String, c: ServeCandidate, track: PoseTrack,
+                    ev: Events.ServeEvents, values: Map<String, Double>, stills: MutableList<ServesCsv.Still>): Serve {
+        val ordered = ev.ordered()
+        val box = Crop.compute(track, clip.width, clip.height, frames = ordered.map { it.second })
+        val from = max(track.startFrame, ordered.minOf { it.second } - (STRIP_PAD_S * clip.fps).roundToInt())
+        val to = min(track.startFrame + track.nFrames - 1, ordered.maxOf { it.second } + (STRIP_PAD_S * clip.fps).roundToInt())
+        // At most 30 pictures a second, but always the checkpoints themselves.
+        val step = max(1, (clip.fps / 30).roundToInt())
+        val named = ordered.associate { (name, f) -> f to name }
+        val wanted = (from..to).filter { (it - ev.contact) % step == 0 || it in named }.toSet()
+
+        val out = File(dir, "strip/serve%03d".format(c.index)).apply { mkdirs() }
+        val pixels = IntArray(box.width * box.height)
+        val scale = min(1f, STRIP_H.toFloat() / box.height)
+        val w = (box.width * scale).roundToInt()
+        val h = (box.height * scale).roundToInt()
+        val saved = ArrayList<Int>()
+        clip.decode(from, to - from + 1) { frame, f ->
+            if (frame !in wanted) return@decode
+            f.argb(box.x0, box.y0, box.width, box.height, pixels)
+            val full = Bitmap.createBitmap(pixels, box.width, box.height, Bitmap.Config.ARGB_8888)
+            val small = if (scale < 1f) Bitmap.createScaledBitmap(full, w, h, true) else full
+            FileOutputStream(File(out, "%06d.jpg".format(frame))).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            if (small !== full) small.recycle()
+            full.recycle()
+            saved.add(frame)
+        }
+        for ((name, f) in ordered) if (f in saved) stills.add(
+            ServesCsv.Still(c.index, name, f, true, "$id/strip/serve%03d/%06d.jpg".format(c.index, f),
+                listOf(box.x0, box.y0, box.x1, box.y1), ev.peakSpeed))
+        return Serve(c.index, c.time, ev.frames.toMap(), values, ev.peakSpeed, w, h, saved,
+            saved.associateWith { points(track, it - track.startFrame, box, scale) })
+    }
+
+    private fun points(track: PoseTrack, t: Int, box: CropBox, scale: Float) = FloatArray(Landmark.COUNT * 2) { k ->
+        val v = track.xy[t][k / 2][k % 2]
+        if (v.isFinite()) ((v - if (k % 2 == 0) box.x0 else box.y0) * scale).toFloat() else Float.NaN
+    }
+
+    companion object {
+        /** Bump when a change moves numbers, so history never compares across it (invariant 8). */
+        const val ALGO_VERSION = 1
+
+        const val BEFORE_S = 2.5
+        // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything
+        // measured here closes by 0.5 s after (Metrics' knee bend), and pose is the slow part.
+        const val AFTER_S = 1.0
+        const val STRIP_PAD_S = 0.3
+        const val STRIP_H = 720
+    }
+}

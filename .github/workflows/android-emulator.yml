@@ -1,0 +1,134 @@
+name: android emulator
+
+# ANDROID.md's checks that need a device, without a phone: analyse public
+# clips with the app in an Android emulator and compare with the desktop, first
+# the raw pose track (pose_parity.py), then whole sessions
+# (clip_parity.py). Clips and model are downloaded or made here and
+# never committed.
+
+# Only when asked: put the label `emulator` on a pull request, and again after
+# a change worth checking. `workflow_dispatch` shows a button only once this
+# file is on the default branch.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: emulator-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pose:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'emulator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35       # the slowest good run took 37 with three others beside it, most take 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        # The emulator's userdata partition did not fit on the runner's free
+        # disk.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL "$AGENT_TOOLSDIRECTORY/CodeQL" || true
+          df -h / | tail -1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Off the default branch it only ever reads, and there was nothing to read:
+          # every build started from nothing, about 5 minutes.
+          cache-read-only: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Python side
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2
+          pip install -r requirements.txt
+      - uses: actions/cache@v4
+        id: clips
+        with:
+          path: |
+            models
+            data
+            clips
+          key: clips-${{ hashFiles('android/scripts/make_test_clips.py', 'samples.py', 'fixtures.py', 'tennis/pose.py') }}
+      - name: Model and clip
+        if: steps.clips.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          curl -sfL -o models/pose_landmarker_full.task \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          python samples.py fetch pexels-4902139
+          python android/scripts/make_test_clips.py data/side_sample-pexels-4902139.mp4 clips
+      - name: Put them where the app looks
+        run: |
+          mkdir -p android/app/src/main/assets android/app/src/androidTest/assets out
+          cp models/pose_landmarker_full.task android/app/src/main/assets/
+          cp data/side_sample-pexels-4902139.mp4 android/app/src/androidTest/assets/clip.mp4
+          cp clips/*.mp4 android/app/src/androidTest/assets/
+      - name: Build the APKs
+        # Before the emulator boots: Gradle and the emulator starve each other
+        # on four cores, and the build took five minutes in there.
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The app in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 3000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash android/scripts/emulator_pose.sh
+      - name: Compare the pose track with the desktop
+        run: python pose_parity.py data/side_sample-pexels-4902139.mp4 out/pose_device.json
+      - name: Compare whole sessions with the desktop
+        run: |
+          bad=0
+          python clip_parity.py out/parity/side_session clips/side_session.mp4 || bad=1
+          python clip_parity.py out/parity/side_toss clips/side_toss.mp4 --toss || bad=1
+          python clip_parity.py out/parity/side_rotated clips/side_rotated.mp4 || bad=1
+          exit $bad
+      - name: The screens, as text
+        # Pictures of public footage, for whoever reads the log to decode:
+        # artifacts are not reachable from every place this repo is worked on.
+        if: always()
+        run: |
+          python - <<'EOF'
+          import base64, io, pathlib
+          from PIL import Image
+          for p in sorted(pathlib.Path("out/screens").glob("*.jpg")):
+              im = Image.open(p).convert("RGB")
+              im.thumbnail((540, 1200))
+              b = io.BytesIO()
+              im.save(b, "JPEG", quality=70)
+              t = base64.b64encode(b.getvalue()).decode()
+              print(f"@@@ {p.name}")
+              for i in range(0, len(t), 4000):
+                  print("@@ " + t[i:i + 4000])
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: out/screens/
+          retention-days: 14
+          if-no-files-found: ignore
