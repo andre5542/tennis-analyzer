@@ -30,7 +30,7 @@ abstract class ByTouch {
     protected fun find(text: String): AccessibilityNodeInfo? =
         nodes(root()).firstOrNull { it.text?.toString()?.startsWith(text) == true }
 
-    protected fun waitFor(text: String, seconds: Int = 45): AccessibilityNodeInfo {
+    protected fun waitFor(text: String, seconds: Int = 30): AccessibilityNodeInfo {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         var way = DOWN
         val seen = LinkedHashSet<String>()

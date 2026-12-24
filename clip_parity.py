@@ -150,7 +150,7 @@ def tosses(info, serves: list, right_handed: bool) -> dict[int, dict]:
             dets.append(({n: ball._reject_outliers(t, fps=info.fps)
                           for n, t in found.items()}, k, contact, torso,
                          float(np.nanmean(np.concatenate([sh, hips])[:, 0]))))
-            went.append(tr.xy[i + round(0.12 * tr.fps), hand, 0] - tr.xy[i, hand, 0])
+            went.append(tr.xy[i, hand, 0] - tr.xy[i - round(0.12 * tr.fps), hand, 0])
     r = ball.resolve(dets, info.fps, [d[3] for d in dets])
     ok = [m for m in r.results if not m.rejected]
     metres = bool(ok) and ball.scale_ok(float(np.median([d[3] for d in dets])),

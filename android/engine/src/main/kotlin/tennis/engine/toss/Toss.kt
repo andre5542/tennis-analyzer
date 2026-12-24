@@ -88,16 +88,19 @@ object Toss {
         return Body(torso, x, y)
     }
 
-    /** Seconds after contact by which the hitting hand has plainly gone on towards the net. */
-    private const val THROUGH_S = 0.12
+    /** How long before contact the hitting hand is still behind the head. */
+    private const val UPSWING_S = 0.12
 
-    /** The hand goes on towards it after contact. */
+    /**
+     * The hand comes towards it as it goes up to the ball. Not after: it is at full reach by then
+     * and crosses back over the body, which read a toss a torso in front as one behind.
+     */
     fun netward(serves: List<Pair<PoseTrack, Int>>, rightHanded: Boolean): Int {
         val wrist = if (rightHanded) Landmark.R_WRIST else Landmark.L_WRIST
         val went = serves.mapNotNull { (t, contact) ->
             val i = contact - t.startFrame
-            val j = i + Math.rint(THROUGH_S * t.fps).toInt()
-            if (i < 0 || j >= t.nFrames) null else (t.x(j, wrist) - t.x(i, wrist)).takeIf { it.isFinite() }
+            val j = i - Math.rint(UPSWING_S * t.fps).toInt()
+            if (j < 0 || i >= t.nFrames) null else (t.x(i, wrist) - t.x(j, wrist)).takeIf { it.isFinite() }
         }
         val right = went.count { it > 0 }; val left = went.count { it < 0 }
         return if (right >= 3 * left && right > 0) 1 else if (left >= 3 * right && left > 0) -1 else 0
