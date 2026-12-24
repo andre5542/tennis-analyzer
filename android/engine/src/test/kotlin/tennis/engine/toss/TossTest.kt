@@ -73,8 +73,8 @@ class TossTest {
 
     @Test
     fun `the hitting hand shows where the net is`() {
-        fun serve(goes: Double) = PoseTrack(1, 100, 50.0, Array(20) { t -> Array(Landmark.COUNT) { doubleArrayOf(500 + goes * t, 300.0) } },
-            Array(20) { DoubleArray(Landmark.COUNT) { 1.0 } }) to 105
+        fun serve(goes: Double) = PoseTrack(1, 100, 50.0, Array(20) { t -> Array(Landmark.COUNT) { doubleArrayOf(500 + goes * minOf(t, 16 - t), 300.0) } },
+            Array(20) { DoubleArray(Landmark.COUNT) { 1.0 } }) to 108
         assertEquals(1, Toss.netward(listOf(serve(9.0), serve(5.0), serve(7.0), serve(-1.0)), true))
         assertEquals(-1, Toss.netward(listOf(serve(-9.0)), true))
         assertEquals(0, Toss.netward(listOf(serve(-9.0), serve(4.0)), true))

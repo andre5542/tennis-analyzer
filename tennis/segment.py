@@ -250,12 +250,11 @@ def select_serves(candidates: list[ServeCandidate], min_gap: float = 0.0,
 POSE_OVERHEAD_MIN_S = 0.10
 
 # The wrist peaks before the ball is hit, with the racket still lying back
-# behind it: on the public side sample at 25 fps, one whole picture before, the
-# arm bent to 108 degrees. So contact is the picture where the arm is straightest
-# among those where the wrist is within this share of the player's height of its
-# peak. Over 24 takes of that serve, 5 readings each, that is the right picture
-# 120 times in 120 where the peak alone is never; from behind, nothing moves.
-CONTACT_DIP = 0.04
+# behind it, and the arm opens over the next pictures. So contact is the
+# straightest arm from that peak to this many seconds after it. Against the
+# pictures of the four public serves, at 25 fps: the right one three times and
+# one too late the fourth, where the peak itself is always early.
+CONTACT_AFTER_S = 0.08
 
 
 def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
@@ -270,8 +269,8 @@ def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
 
       1. Did a serve happen here?   -> the HITTING wrist went above the nose.
          The tossing arm goes up too, which is why it is not watched.
-      2. Which frame is contact?    -> the straightest arm around the hitting
-         wrist's highest point in that episode (`CONTACT_DIP`).
+      2. Which frame is contact?    -> the straightest arm just after the hitting
+         wrist's highest point in that episode (`CONTACT_AFTER_S`).
 
     Episodes closer than `gap` seconds are one serve, the same quiet the audio
     path clusters on. Like the audio path this is tuned for recall: pass 2's
@@ -322,8 +321,8 @@ def serves_from_pose(xy: np.ndarray, fps: float, frame_h: int,
         rise = float(nose_y[k] - wrist_y[k])
         reach = rise / height if np.isfinite(height) and height > 1 else 0.0
         ankle = np.nanmax(xy[k, [L_ANKLE, R_ANKLE], 1])
-        near = [t for t in range(a, b) if np.isfinite(bent[t])
-                and wrist_y[t] <= wrist_y[k] + CONTACT_DIP * height]
+        last = k + int(round(CONTACT_AFTER_S * fps))
+        near = [t for t in range(k, min(b, last + 1)) if np.isfinite(bent[t])]
         frame = start_frame + (min(near, key=lambda t: bent[t]) if near else k)
         candidates.append(ServeCandidate(
             index=len(candidates) + 1, time=frame / fps, frame=frame,

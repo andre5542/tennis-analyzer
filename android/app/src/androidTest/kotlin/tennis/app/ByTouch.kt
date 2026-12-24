@@ -1,6 +1,7 @@
 package tennis.app
 
 import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,9 +30,10 @@ abstract class ByTouch {
     protected fun find(text: String): AccessibilityNodeInfo? =
         nodes(root()).firstOrNull { it.text?.toString()?.startsWith(text) == true }
 
-    protected fun waitFor(text: String, seconds: Int = 15): AccessibilityNodeInfo {
+    protected fun waitFor(text: String, seconds: Int = 30): AccessibilityNodeInfo {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         var way = DOWN
+        val seen = LinkedHashSet<String>()
         while (SystemClock.elapsedRealtime() < end) {
             // A new screen gets a moment to draw before anything on it is moved.
             repeat(4) { find(text)?.let { return it }; SystemClock.sleep(200) }
@@ -39,11 +41,20 @@ abstract class ByTouch {
             // would. By direction, not class: a row of buttons scrolls too, and pushing it along hides the
             // one being looked for, while a list reports no scrolling class at all.
             val page = nodes(root()).firstOrNull { way in it.actionList }
-            if (page != null) page.performAction(way.id) else way = if (way == DOWN) UP else DOWN
+            nodes(root()).mapNotNullTo(seen) { it.text?.toString() }
+            if (page != null) halfPage(way) else way = if (way == DOWN) UP else DOWN
         }
         shoot("lost")
-        throw AssertionError("never saw \"$text\"; on screen: " +
-            nodes(root()).mapNotNull { it.text }.joinToString(" | "))
+        throw AssertionError("never saw \"$text\"; seen: " + seen.joinToString(" | "))
+    }
+
+    /** With a finger, and half a page at a time: the list's own page is as tall as it is, bar included, and steps over a line. */
+    private fun halfPage(way: AccessibilityNodeInfo.AccessibilityAction) {
+        val m = target.resources.displayMetrics
+        val (from, to) = if (way == DOWN) 0.75 to 0.40 else 0.40 to 0.75
+        val x = m.widthPixels / 2
+        val swipe = ui.executeShellCommand("input swipe $x ${(m.heightPixels * from).toInt()} $x ${(m.heightPixels * to).toInt()} 500")
+        ParcelFileDescriptor.AutoCloseInputStream(swipe).use { it.readBytes() }     // over when it says nothing more
     }
 
     /** What a finger on [text] would press, read afresh: the service caches nodes, enabled or not. */

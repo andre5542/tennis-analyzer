@@ -2012,7 +2012,7 @@ def test_silent_clip_finds_serves_from_the_hitting_arm() -> None:
     # The wrist peaks with the racket still behind; the ball is hit as the arm opens.
     late = xy.copy()
     k = contacts[0] - 1000
-    late[k + 1, 16, 1] = late[k, 16, 1] + 10
+    late[k + 1, 16, 1] = late[k, 16, 1] + 60
     late[:, 12], late[:, 14] = (500.0, nose + 30), (560.0, nose - 40)
     late[k + 1, 14] = (late[k + 1, 16] + late[k + 1, 12]) / 2
     check("contact waits for the arm to open",

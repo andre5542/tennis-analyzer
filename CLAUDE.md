@@ -73,8 +73,8 @@ Segmentation and timing
   tighter. `checkcontact.py` can check it from the ball, side view only.
 - Peak wrist speed is not contact; it lands late. The wrist's highest point is
   not either; it lands early, the racket still lying back. Contact is the audio
-  transient, or with no sound the straightest arm around that highest point
-  (`segment.CONTACT_DIP`).
+  transient, or with no sound the straightest arm just after that highest
+  point (`segment.CONTACT_AFTER_S`).
 - A silent clip finds its serves from pose, and writes an offset of 0.
 
 Pose
