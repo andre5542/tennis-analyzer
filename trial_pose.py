@@ -42,13 +42,14 @@ for n_,at in enumerate(AT,1):
                 E=ang(A[:,0],A[:,1],A[:,2]); seg=slice(k-int(.9*fps),k+4); up=A[seg][:,2]; size=np.median(np.linalg.norm(ref[:,0]-ref[:,1],axis=1))
                 far=np.linalg.norm(A[seg][:,2]-ref[seg][:,2],axis=1)>size; other=np.linalg.norm(O[seg][:,2]-ref[seg][:,2],axis=1)<np.linalg.norm(A[seg][:,2]-ref[seg][:,2],axis=1)
                 R.setdefault((n_,name),[]).append((E[k-3:k+4],np.nanmin(E[k-int(.5*fps):k]),np.nanmin(ang(L[:,0],L[:,1],L[:,2])[k-int(1.3*fps):k+1]),far.mean(),(far&other).mean(),1000*dt/len(A)))
-            if cam<2 and take==0:
+            if cam<1 and take==0:
+                for name in arms: print('OUT drop',n_,name,ang(*arms[name][0].transpose(1,0,2))[k-11:k-3].round().tolist())
                 cells=[]
-                for d in (-1,0,1,2):
+                for d in range(-11,-3):
                     g=ims[lead+d].copy()
                     for name,col in (('mp-full',(0,255,0)),('mp-heavy',(255,255,0)),('rtm-m',(255,0,255)),('rtm-s',(0,140,255))): cv2.polylines(g,[np.round(np.nan_to_num(arms[name][0][k+d])).astype(int).reshape(-1,1,2)],False,col,3)
-                    cx,cy=ref[k+d][1]; s=int(.28*H); g=cv2.copyMakeBorder(g,s,s,s,s,cv2.BORDER_CONSTANT); cells.append(cv2.resize(g[int(cy):int(cy)+2*s,int(cx):int(cx)+2*s],(320,320)))
-                print('PIC',n_,cam,base64.b64encode(cv2.imencode('.jpg',np.hstack(cells),[1,80])[1]).decode())
+                    cx,cy=ref[k+d][1]; s=int(.28*H); g=cv2.copyMakeBorder(g,s,s,s,s,cv2.BORDER_CONSTANT); cells.append(cv2.resize(g[int(cy):int(cy)+2*s,int(cx):int(cx)+2*s],(330,330)))
+                print('PIC',n_,cam,base64.b64encode(cv2.imencode('.jpg',np.vstack([np.hstack(cells[:4]),np.hstack(cells[4:])]),[1,80])[1]).decode())
 for (n_,name),v in R.items():
     E=np.array([r[0] for r in v]); f=lambda j:(round(float(np.nanmedian([r[j] for r in v])),2),round(float(np.nanstd([r[j] for r in v])),2))
     print('OUT',n_,f'{name:9}','elbow -3..3',np.nanmedian(E,0).round().tolist(),'sd',np.nanstd(E,0).round(1).tolist(),'drop',f(1),'knee',f(2),'wrist elsewhere',round(float(np.mean([r[3] for r in v])),2),'of which other arm',round(float(np.mean([r[4] for r in v])),2),'ms',f(5)[0])
