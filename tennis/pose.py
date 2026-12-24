@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
@@ -249,6 +250,33 @@ def _iter_window_crop(info: VideoInfo, start_frame: int, n_frames: int,
 # model shrinks whatever it is given to the same few pixels.
 ROI_PAD = 1.8
 
+# From behind, the racket arm passes behind the head and the usual model then
+# follows the tossing arm: on the three serves of the public rear sample, in 12
+# to 18% of the pictures around the swing. MediaPipe's own larger model does so
+# in 0 to 1%, and the arm it reads stays within 1 to 5 degrees between takes
+# instead of up to 20. It takes about twice as long. From the side the two agree.
+MODEL_OF_ANGLE = {"rear": "heavy"}
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+             "pose_landmarker_{0}/float16/1/pose_landmarker_{0}.task")
+MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
+
+
+def model_name(angle: str) -> str:
+    return MODEL_OF_ANGLE.get(angle, "full")
+
+
+def model_for(angle: str) -> Path:
+    """The model file for footage from `angle`, fetched the first time."""
+    name = model_name(angle)
+    path = MODEL_DIR / f"pose_landmarker_{name}.task"
+    if not path.exists():
+        print(f"  downloading the {name} pose model, once", flush=True)
+        path.parent.mkdir(exist_ok=True)
+        part = path.with_suffix(".part")
+        urllib.request.urlretrieve(MODEL_URL.format(name), part)
+        part.replace(path)
+    return path
+
 
 def _motion_roi(frames: np.ndarray, pad: float = ROI_PAD) -> tuple[int, int, int, int]:
     """Bounding box of moving pixels across a window, expanded by `pad`.
@@ -406,7 +434,7 @@ def analyse_clip(info: VideoInfo, model_path: str | Path,
                      fps=info.fps, xy=xy, visibility=vis, roi=roi)
 
 
-def save(tracks: list[PoseTrack], dest: Path) -> Path:
+def save(tracks: list[PoseTrack], dest: Path, model: str = "full") -> Path:
     """Persist tracks, padding to a common length.
 
     Windows near either end of a video come back short -- a serve 0.4 s from
@@ -432,20 +460,28 @@ def save(tracks: list[PoseTrack], dest: Path) -> Path:
         start_frame=np.array([t.start_frame for t in tracks]),
         n_frames=np.array([t.n_frames for t in tracks]),
         roi=np.array([t.roi for t in tracks]),
-        fps=tracks[0].fps, roi_pad=ROI_PAD,
+        fps=tracks[0].fps, roi_pad=ROI_PAD, model=model,
         xy=np.stack([pad(t.xy, np.nan) for t in tracks]),
         visibility=np.stack([pad(t.visibility, 0.0) for t in tracks]),
     )
     return dest
 
 
-def current(path: Path) -> bool:
-    """Were these landmarks read inside the box in use now?
-
-    A narrower box moves every number at contact (see ROI_PAD), so a cache from
-    before must not be mixed with new sessions.
-    """
+def model_used(path: Path) -> str:
+    """Which pose model these landmarks came from; "" when there are none."""
     if not path.exists():
+        return ""
+    z = np.load(path)
+    return str(z["model"]) if "model" in z else "full"
+
+
+def current(path: Path, angle: str = "side") -> bool:
+    """Were these landmarks read the way footage from `angle` is read now?
+
+    A narrower box (ROI_PAD) or another model (MODEL_OF_ANGLE) moves the numbers
+    at contact, so a cache from before must not be mixed with new sessions.
+    """
+    if model_used(path) != model_name(angle):
         return False
     z = np.load(path)
     return "roi_pad" in z and float(z["roi_pad"]) == ROI_PAD

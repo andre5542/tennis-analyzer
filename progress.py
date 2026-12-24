@@ -23,7 +23,7 @@ import csv
 from pathlib import Path
 
 import index
-from tennis import provenance, stats
+from tennis import pose, provenance, stats
 
 ROOT = Path(__file__).parent
 
@@ -148,8 +148,11 @@ def _report(sessions, args) -> None:
         # and it is never the session the others are compared with.
         # A session read before the wider crop (`pose.ROI_PAD`) has no `reading`
         # column, and its numbers at contact are off by more than any change.
-        kind = "reading" in data[present[-1]][metric]
-        old = [n for n in present if ("reading" in data[n][metric]) != kind]
+        # Nor is one read by another pose model compared (`pose.MODEL_OF_ANGLE`).
+        kind = {n: ("reading" in data[n][metric],
+                    pose.model_used(ROOT / "cache" / n / "pose.npz"))
+                for n in present}
+        old = [n for n in present if kind[n] != kind[present[-1]]]
         sound = [n for n in present if not data[n][metric].get("warning")
                  and n not in old]
         first = data[sound[0]][metric]["median"] if sound else 0.0

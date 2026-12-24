@@ -106,7 +106,7 @@ def main() -> int:
     # on disk for serves the pipeline no longer accepts, and add none for
     # serves it newly does. So reuse the landmarks and redo the rest, which
     # costs seconds.
-    reuse = ["--no-pose"] if pose.current(cache / "pose.npz") and not args.force else []
+    reuse = ["--no-pose"] if pose.current(cache / "pose.npz", info.angle) and not args.force else []
     if not reuse and (cache / "pose.npz").exists() and not args.force:
         print("  the landmarks are from an older version; reading them again")
     ok &= run("pass2  " + ("checkpoint frames (cached pose)" if reuse

@@ -58,6 +58,12 @@ class PoseRunner(
 
     companion object {
         const val MODEL_ASSET = "pose_landmarker_full.task"
+
+        /** From behind the usual model often follows the tossing arm; this one does not, at twice the time. */
+        const val REAR_MODEL_ASSET = "pose_landmarker_heavy.task"
+
+        /** The desktop's `pose.MODEL_OF_ANGLE`, which has the numbers. */
+        fun modelFor(angle: String) = if (angle == "rear") REAR_MODEL_ASSET else MODEL_ASSET
         const val N_LANDMARKS = 33
     }
 }

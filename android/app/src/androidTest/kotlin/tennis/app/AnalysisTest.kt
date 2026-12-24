@@ -36,14 +36,14 @@ class AnalysisTest {
         return Uri.fromFile(f)
     }
 
-    private fun analyse(name: String): Session {
+    private fun analyse(name: String, angle: String = "side"): Session {
         val store = SessionStore(File(target.filesDir, "parity"))
         val id = name.removeSuffix(".mp4")
         store.delete(id)
         val stages = LinkedHashSet<Analysis.Stage>()
         var last = -1f
         val t0 = SystemClock.elapsedRealtime()
-        val s = Analysis(target, store).run(asset(name), id, name, 0L, Setup("side", rightHanded = true)) { stage, p ->
+        val s = Analysis(target, store).run(asset(name), id, name, 0L, Setup(angle, rightHanded = true)) { stage, p ->
             if (stages.add(stage)) last = -1f
             assertTrue("$stage went backwards: $last to $p", p >= last && p <= 1f)
             last = p
@@ -74,6 +74,14 @@ class AnalysisTest {
         assertEquals("shown size", 1920 to 1080, s.width to s.height)
         assertEquals("pose", s.foundBy)
         assertEquals(1, s.serves.size)
+    }
+
+    /** Three silent serves from behind, where the usual model loses the racket arm. */
+    @Test
+    fun fromBehind() {
+        val s = analyse("rear.mp4", "rear")
+        assertEquals("${s.rejected}", 3, s.serves.size + s.rejected.size)
+        assertTrue("${s.rejected}", s.serves.size >= 2)
     }
 
     /** Three serves with bounces and strikes, so the session has medians to report. */
