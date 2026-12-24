@@ -26,4 +26,4 @@ jobs:
       - run: |
           curl -sfL -o models/pose_landmarker_heavy.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
           python -m venv --system-site-packages s2 && s2/bin/pip install -q rtmlib onnxruntime
-          if [ ${{ matrix.what }} = side ]; then s2/bin/python trial_pose.py data/side_sample-pexels-4902139.mp4 1 1 237; else s2/bin/python trial_pose.py data/rear_sample-pexels-4902161.mp4 1 1 57,122,184; fi
+          if [ ${{ matrix.what }} = side ]; then s2/bin/python trial_pose.py data/side_sample-pexels-4902139.mp4 237; else s2/bin/python trial_pose.py data/rear_sample-pexels-4902161.mp4 57,122,184; fi
