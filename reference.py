@@ -113,7 +113,8 @@ def main() -> int:
     ap.add_argument("--left-handed", action="store_true")
     ap.add_argument("--limit", type=int, default=6,
                     help="keep at most this many serves")
-    ap.add_argument("--model", default="models/pose_landmarker_full.task")
+    ap.add_argument("--model", default="",
+                    help="pose model; the one for the camera angle by default")
     ap.add_argument("--racket-model", default="models/efficientdet_lite0.tflite")
     ap.add_argument("--rebuild", action="store_true",
                     help="re-extract frames; landmarks stay cached")
@@ -160,7 +161,7 @@ def main() -> int:
     cache.mkdir(parents=True, exist_ok=True)
     pose_cache = cache / f"{args.name}.npz"
 
-    if pose.current(pose_cache) and not args.repose:
+    if pose.current(pose_cache, args.angle) and not args.repose:
         print("  reusing cached landmarks")
         track = pose.load(pose_cache)[0]
     else:
@@ -170,11 +171,12 @@ def main() -> int:
         # is about 12 GB, which the OS kills without a message -- the run
         # simply stops after printing this line.
         try:
-            track = pose.analyse_clip(info, args.model, start=a, n_frames=n)
+            track = pose.analyse_clip(
+                info, args.model or pose.model_for(args.angle), start=a, n_frames=n)
         except ValueError:
             print("  no pose track recovered")
             return 1
-        pose.save([track], pose_cache)
+        pose.save([track], pose_cache, pose.model_name(args.angle))
 
     print(f"  pose detected in {track.detection_rate * 100:.0f}% of frames")
     if track.detection_rate < 0.6:

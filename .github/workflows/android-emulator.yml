@@ -67,13 +67,15 @@ jobs:
           mkdir -p models
           curl -sfL -o models/pose_landmarker_full.task \
             https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
-          python samples.py fetch pexels-4902139
+          python -c 'from tennis import pose; pose.model_for("rear")'
+          python samples.py fetch pexels-4902139 pexels-4902161
           python android/scripts/make_test_clips.py data/side_sample-pexels-4902139.mp4 clips
       - name: Put them where the app looks
         run: |
           mkdir -p android/app/src/main/assets android/app/src/androidTest/assets out
-          cp models/pose_landmarker_full.task android/app/src/main/assets/
+          cp models/pose_landmarker_{full,heavy}.task android/app/src/main/assets/
           cp data/side_sample-pexels-4902139.mp4 android/app/src/androidTest/assets/clip.mp4
+          cp data/rear_sample-pexels-4902161.mp4 android/app/src/androidTest/assets/rear.mp4
           cp clips/*.mp4 android/app/src/androidTest/assets/
       - name: Build the APKs
         # Before the emulator boots: Gradle and the emulator starve each other
@@ -106,6 +108,7 @@ jobs:
           python clip_parity.py out/parity/side_session clips/side_session.mp4 || bad=1
           python clip_parity.py out/parity/side_toss clips/side_toss.mp4 --toss || bad=1
           python clip_parity.py out/parity/side_rotated clips/side_rotated.mp4 || bad=1
+          python clip_parity.py out/parity/rear data/rear_sample-pexels-4902161.mp4 || bad=1
           exit $bad
       - name: The screens, as text
         # Pictures of public footage, for whoever reads the log to decode:

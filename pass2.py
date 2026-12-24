@@ -89,7 +89,8 @@ def main() -> int:
     # hold just under the requirement and as a bent elbow.
     ap.add_argument("--after", type=float, default=5.0)
     ap.add_argument("--no-pose", action="store_true", help="reuse cached landmarks")
-    ap.add_argument("--model", default="models/pose_landmarker_full.task")
+    ap.add_argument("--model", default="",
+                    help="pose model; the one for the camera angle by default")
     ap.add_argument("--no-racket", action="store_true",
                     help="reuse cached racket tracks")
     ap.add_argument("--racket-model", default="models/efficientdet_lite0.tflite")
@@ -133,14 +134,16 @@ def main() -> int:
     # ---- pose ----------------------------------------------------------
     if args.no_pose and pose_cache.exists():
         print("  reusing cached landmarks")
-        if not pose.current(pose_cache):
+        if not pose.current(pose_cache, info.angle):
             print("  ! from an older version, so not comparable with new "
                   "sessions; run without --no-pose")
         tracks = pose.load(pose_cache)
         wanted = {int(s["index"]) for s in serves}
         tracks = [t for t in tracks if t.serve_index in wanted]
     else:
-        est = len(serves) * n_total * 0.048
+        args.model = args.model or pose.model_for(info.angle)
+        model = Path(args.model).stem.rsplit("_", 1)[-1]
+        est = len(serves) * n_total * (0.1 if model == "heavy" else 0.048)
         print(f"  pose on {len(serves)} windows x {n_total} frames "
               f"(~{est/60:.1f} min)")
         windows = [(int(s["index"]), max(0, int(s["frame"]) - n_before), n_total)
@@ -149,13 +152,13 @@ def main() -> int:
         tracks = pose.analyse_windows(
             info, windows, args.model,
             progress=lambda i, n: print(f"\r    {i}/{n}", end="", flush=True),
-            checkpoint=lambda ts: pose.save(ts, pose_cache))
+            checkpoint=lambda ts: pose.save(ts, pose_cache, model))
         print(f"\r    done in {time.time()-t0:.0f}s")
         t0 = time.time()
         tracks = read_again(info, tracks, serves, args, audio_offset,
                             out_dir / "readings.csv")
         print(f"    done in {time.time()-t0:.0f}s")
-        pose.save(tracks, pose_cache)
+        pose.save(tracks, pose_cache, model)
 
     if not tracks:
         print("  no pose tracks", file=sys.stderr)

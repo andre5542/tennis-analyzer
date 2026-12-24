@@ -40,8 +40,9 @@ def main() -> int:
     ap.add_argument("--left-handed", action="store_true",
                     help="only used on clips with no audio, to watch the "
                          "hitting arm rather than the tossing one")
-    ap.add_argument("--model", default="models/pose_landmarker_full.task",
-                    help="pose model, only used on clips with no audio")
+    ap.add_argument("--model", default="",
+                    help="pose model, only used on clips with no audio; "
+                         "the one for the camera angle by default")
     args = ap.parse_args()
 
     if not args.video.exists():
@@ -147,7 +148,7 @@ def _serves_without_audio(info, args, out_dir: Path) -> list:
     print(f"  pose over {info.n_frames} frames", end="", flush=True)
     t0 = time.time()
     try:
-        track = pose.analyse_clip(info, args.model)
+        track = pose.analyse_clip(info, args.model or pose.model_for(info.angle))
     except ValueError as e:
         print(f"\n  {e}", file=sys.stderr)
         return []

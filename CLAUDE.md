@@ -92,6 +92,12 @@ Pose
   too straight without a word. Look at the skeleton on the picture before
   calling a wobble noise. Landmarks from before are read again
   (`pose.current`), and nothing compares across the two boxes.
+- From behind, pose runs MediaPipe's larger model (`pose.MODEL_OF_ANGLE`): the
+  usual one follows the tossing arm when the racket arm passes behind the head.
+  Nothing compares across the two models either. Two others were tried on the
+  public clips and left out: RTMPose is as steady but needs another runtime on
+  the phone, and Sports2D needs the player's height typed in. For the ball, WASB
+  and GridTrackNet add nothing to a toss.
 - `PoseTrack.torso_length` and `body_height()` are **not** true lengths:
   `pose._nanmean` averages a landmark's x with its own y. Thresholds in torsos
   were set on that unit. `TENNIS_TRUE_TORSO=1` turns the correct one on,

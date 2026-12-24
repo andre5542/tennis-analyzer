@@ -42,8 +42,10 @@ jobs:
       - name: Model
         run: |
           mkdir -p android/app/src/main/assets out
-          curl -sfL -o android/app/src/main/assets/pose_landmarker_full.task \
-            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+          for m in full heavy; do
+            curl -sfL -o android/app/src/main/assets/pose_landmarker_$m.task \
+              https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task
+          done
       - name: Build it, then the version after it
         working-directory: android
         env:

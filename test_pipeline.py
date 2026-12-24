@@ -2494,6 +2494,11 @@ def test_landmarks_from_a_narrower_box_are_not_mixed_in() -> None:
         check("one from before is not current",
               not pose.current(Path(tmp) / "old.npz")
               and not pose.current(Path(tmp) / "none.npz"))
+        check("from behind, the usual model's landmarks are not current",
+              not pose.current(p, "rear"))
+        pose.save([_track(np.zeros((9, 33, 2)), 60.0, 0)], p, "heavy")
+        check("and the larger model's are, there only",
+              pose.current(p, "rear") and not pose.current(p))
     m = lambda v: {"contact_ext": {"label": "", "unit": "", "n": 20,  # noqa: E731
                                    "median": v, "iqr": 2.0, "min": v, "max": v}}
     base = {"angle": "side", "n_serves": 20, "types": {},
@@ -2503,6 +2508,12 @@ def test_landmarks_from_a_narrower_box_are_not_mixed_in() -> None:
         {**base, "stem": "side_b", "date": "2030-01-02", "metrics": m(148.0),
          "roi_pad": 1.8}])
     check("the front page compares nothing across the two", "-12" not in page)
+    page = index.build([
+        {**base, "angle": "rear", "stem": "rear_a", "date": "2030-01-01",
+         "metrics": m(160.0), "roi_pad": 1.8},
+        {**base, "angle": "rear", "stem": "rear_b", "date": "2030-01-02",
+         "metrics": m(148.0), "roi_pad": 1.8, "pose_model": "heavy"}])
+    check("nor across two pose models", "-12" not in page)
 
 
 def test_still_ball_filter_is_opt_in() -> None:

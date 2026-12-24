@@ -632,7 +632,8 @@ def build(info, args) -> Path:
         print(f"  ! {k} is not believable here: {w}")
     _write_summary(info, out_dir, serves, suspect,
                    pose.ROI_PAD if pose.current(
-                       ROOT / "cache" / info.stem / "pose.npz") else None)
+                       ROOT / "cache" / info.stem / "pose.npz", info.angle)
+                   else None)
     _write_serve_metrics(out_dir, serves, suspect)
     _pick_references(serves)
     if not args.no_export:
@@ -827,6 +828,7 @@ def _write_summary(info, out_dir: Path, serves: list[dict],
     }
     if roi_pad:
         summary["roi_pad"] = roi_pad
+        summary["pose_model"] = pose.model_name(info.angle)
     aside = session.set_aside(out_dir)
     if aside:
         summary["set_aside"] = aside

@@ -32,7 +32,6 @@ import metrics
 from tennis import audio, ball, events, motion, pose, segment, videoio
 
 ROOT = Path(__file__).parent
-MODEL = ROOT / "models" / "pose_landmarker_full.task"
 BEFORE_S, AFTER_S = 2.5, 1.0          # Analysis.kt
 
 # The elbow fallback takes the lowest point of a flat trough, so 2 px of wrist
@@ -62,11 +61,12 @@ def _values(tr, ev, right_handed: bool) -> dict[str, float]:
     return {k: v[0] for k, v in m.items() if v}
 
 
-def desktop(clip: Path, right_handed: bool,
+def desktop(clip: Path, angle: str, right_handed: bool,
             phone: list[dict[str, int]]) -> tuple[dict[int, dict], dict]:
     """Accepted serves by contact frame, and each one's values over every pass."""
     pose.TRUE_TORSO = True             # what Pose.kt measures; the gates follow
     info = videoio.probe(clip)
+    model = pose.model_for(angle)
     if info.has_audio:
         with tempfile.TemporaryDirectory() as tmp:
             wav = Path(tmp) / "a.wav"
@@ -76,7 +76,7 @@ def desktop(clip: Path, right_handed: bool,
             transients, motion.compute(info), info.fps))
         offset = None
     else:
-        tr = pose.analyse_clip(info, MODEL)
+        tr = pose.analyse_clip(info, model)
         found = segment.serves_from_pose(tr.xy, info.fps, info.height, right_handed)
         offset = 0
     n0 = int(BEFORE_S * info.fps)
@@ -89,7 +89,7 @@ def desktop(clip: Path, right_handed: bool,
     for shift in SHIFTS:
         tracks = pose.analyse_windows(
             info, [(c.index, max(0, c.frame - n0) + shift, total - shift)
-                   for c in found], MODEL)
+                   for c in found], model)
         for tr in tracks:
             ev = events.detect(tr, by[tr.serve_index].frame,
                                right_handed=right_handed, audio_offset=offset)
@@ -174,7 +174,7 @@ def main() -> int:
                          "where the rest is held to the desktop")
     args = ap.parse_args()
     dev = json.loads((args.session / "session.json").read_text())
-    desk, noise = desktop(args.clip, dev["right_handed"],
+    desk, noise = desktop(args.clip, dev["angle"], dev["right_handed"],
                           [s["frames"] for s in dev["serves"]])
     units = {k: v[1] for k, v in metrics.LABELS.items()} | TOSS_UNITS
     bad = []

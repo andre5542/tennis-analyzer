@@ -40,6 +40,10 @@ if [ ! -f models/pose_landmarker_full.task ]; then
   echo ">>> downloading pose model (~9 MB)"
   curl -L -o models/pose_landmarker_full.task "$MODEL_URL"
 fi
+if [ ! -f models/pose_landmarker_heavy.task ]; then
+  echo ">>> downloading the pose model for footage from behind (~30 MB)"
+  curl -L -o models/pose_landmarker_heavy.task "${MODEL_URL//full/heavy}"
+fi
 if [ ! -f models/efficientdet_lite0.tflite ]; then
   echo ">>> downloading racket detection model (~14 MB)"
   curl -L -o models/efficientdet_lite0.tflite "$RACKET_MODEL_URL"

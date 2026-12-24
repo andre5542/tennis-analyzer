@@ -30,7 +30,7 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=6, help="serves to sample")
     ap.add_argument("--before", type=float, default=2.5, help="window seconds before")
     ap.add_argument("--after", type=float, default=1.0, help="window seconds after")
-    ap.add_argument("--model", default="models/pose_landmarker_full.task")
+    ap.add_argument("--model", default="")
     args = ap.parse_args()
 
     info = videoio.probe(args.video)
@@ -56,7 +56,7 @@ def main() -> int:
 
     t0 = time.time()
     tracks = pose.analyse_windows(
-        info, windows, args.model,
+        info, windows, args.model or pose.model_for(info.angle),
         progress=lambda i, n: print(f"  window {i}/{n}", flush=True),
     )
     elapsed = time.time() - t0

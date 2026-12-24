@@ -82,6 +82,12 @@ SPREAD = {
 }
 
 
+def _read_as(s: dict) -> tuple:
+    """What a session's landmarks depend on besides the player: the box pose
+    looked in and the model. Two that differ are never compared."""
+    return s.get("roi_pad"), s.get("pose_model", "full")
+
+
 def _when(s: dict) -> str:
     """Date and clock time, because a date alone no longer identifies a session.
 
@@ -216,9 +222,9 @@ def tendencies(sessions: list[dict]) -> str:
         if s.get("set_aside"):
             continue
         by_angle.setdefault(s.get("angle", "?"), []).append(s)
-    # Only what was read the way the latest was: see `pose.ROI_PAD`.
+    # Only what was read the way the latest was: see `_read_as`.
     by_angle = {a: [r for r in rows
-                    if r.get("roi_pad") == rows[-1].get("roi_pad")]
+                    if _read_as(r) == _read_as(rows[-1])]
                 for a, rows in by_angle.items()}
 
     blocks = []
@@ -312,10 +318,10 @@ def build(sessions: list[dict]) -> str:
             # numbers back into the trend through the arrow on the next row,
             # which is exactly the leak the exclusion is for.
             aside = bool(s.get("set_aside"))
-            # Nor is it one read inside another box: see `pose.ROI_PAD`.
+            # Nor is it one read inside another box: see `_read_as`.
             prev = next((r for r in reversed(rows[:i])
                          if not r.get("set_aside")
-                         and r.get("roi_pad") == s.get("roi_pad")), None)
+                         and _read_as(r) == _read_as(s)), None)
             cells = []
             for key, _, _ in cols:
                 m = s.get("metrics", {}).get(key)

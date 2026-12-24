@@ -77,7 +77,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
         fun nothing(message: String, rejected: List<Pair<Double, String>>) =
             NothingFound((listOf(message) + if (footage.slowed > 1 || footage.unsteady) about else emptyList()).joinToString("\n\n"), rejected)
 
-        PoseRunner(context).use { runner ->
+        PoseRunner(context, PoseRunner.modelFor(setup.angle)).use { runner ->
             val pose = PosePass(clip, runner)
             val candidates: List<ServeCandidate>
             val offset: Int?
@@ -224,8 +224,8 @@ class Analysis(private val context: Context, private val store: SessionStore) {
     companion object {
         /** Bump when a change moves numbers, so history never compares across it (invariant 8). */
         // 2: the pose crop holds the hand at contact (MotionRoi.PAD). 3: the moving ball is no longer
-        // seen half a picture late (BallPixels.moved).
-        const val ALGO_VERSION = 3
+        // seen half a picture late (BallPixels.moved). 4: a larger pose model from behind.
+        const val ALGO_VERSION = 4
 
         const val BEFORE_S = 2.5
         // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything
