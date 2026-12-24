@@ -797,6 +797,11 @@ def _pose_serves_fixtures() -> dict:
     late = np.stack([620.0 - 22 * np.clip(x - 58, 0, 9), np.full(120, 230.0)], 1)
     add("arm-opens-late", 60, swing(120, [60], width=16), "straightest near the peak",
         elbow=late)
+    # At 25 fps the wrist has already dropped a hand's width when the arm is straight.
+    x = np.arange(120.0)
+    low = np.stack([620.0 - 49 * np.clip(x - 60, 0, 5), np.full(120, 230.0)], 1)
+    add("arm-opens-low", 25, swing(120, [60]), "straightest two pictures after the peak",
+        elbow=low)
     add("never-up", 30, np.full(60, 600.0), "nothing overhead")
     return {"cases": cases}
 

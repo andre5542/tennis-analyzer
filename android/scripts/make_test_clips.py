@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 from fixtures import synth_court_audio  # noqa: E402
 from tennis import pose, videoio  # noqa: E402
 
-CONTACT_FRAME = 236      # on the sample, by eye and by pose (pose_parity.py)
+CONTACT_FRAME = 238      # on the sample, by eye: the ball is on the strings
 COPIES = 3
 APEX_M = (0.45, 0.60, 0.75)
 TORSO_M = 0.55           # shoulder to hip, an adult

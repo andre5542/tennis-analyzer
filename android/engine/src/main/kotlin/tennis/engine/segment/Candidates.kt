@@ -33,8 +33,8 @@ object Candidates {
     /** A wrist above the nose for less than this is landmark noise, not an arm going up. */
     const val POSE_OVERHEAD_MIN_S = 0.10
 
-    /** How far under its peak the wrist may be at contact, in player heights. `segment.CONTACT_DIP` says why. */
-    const val CONTACT_DIP = 0.04
+    /** How long after the wrist's peak contact may come. `segment.CONTACT_AFTER_S` says why. */
+    const val CONTACT_AFTER_S = 0.08
 
     /** One candidate per cluster, timed at its sharpest attack. */
     fun fromAudio(
@@ -57,8 +57,8 @@ object Candidates {
     /**
      * Port of `segment.serves_from_pose`: candidates from a whole-clip pose track, for a clip with
      * no sound. An episode of the HITTING wrist above the nose is a serve (the tossing arm goes up
-     * too, which is why it is not watched), and the straightest arm around its highest point is
-     * contact: [CONTACT_DIP]. The candidate's time is contact itself, so the audio offset for such a session must be zero.
+     * too, which is why it is not watched), and the straightest arm just after its highest
+     * point is contact: [CONTACT_AFTER_S]. The candidate's time is contact itself, so the audio offset for such a session must be zero.
      */
     fun fromPose(
         track: PoseTrack,
@@ -100,7 +100,8 @@ object Candidates {
             if ((a until b).count { up[it] } < minLen) continue
             val k = (a until b).filter { track.y(it, hit).isFinite() }.minBy { track.y(it, hit) }
             val rise = track.y(k, Landmark.NOSE) - track.y(k, hit)
-            val near = (a until b).filter { straight(it).isFinite() && track.y(it, hit) <= track.y(k, hit) + CONTACT_DIP * height }
+            val last = k + Math.rint(CONTACT_AFTER_S * fps).toInt()
+            val near = (k..minOf(b - 1, last)).filter { straight(it).isFinite() }
             val frame = track.startFrame + (near.maxByOrNull(::straight) ?: k)
             out.add(
                 ServeCandidate(
