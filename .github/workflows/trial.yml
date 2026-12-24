@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [wasb, side, rear]
+        what: [side, rear]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -23,19 +23,7 @@ jobs:
           mkdir -p models data
           curl -sfL -o models/pose_landmarker_full.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
           python samples.py fetch pexels-4902139 && python samples.py fetch pexels-4902161
-      - if: matrix.what == 'wasb'
-        run: |
-          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q omegaconf gdown
-          git clone -q --depth 1 https://github.com/nttcom/WASB-SBDT others/WASB-SBDT
-          git clone -q --depth 1 https://github.com/VKorpelshoek/GridTrackNet others/GridTrackNet
-          gdown 14AeyIOCQ2UaQmbZLNQJa1H_eSwxUXk7z -O wasb.pth.tar
-          mkdir others/GridTrackNet/clips
-          for n in "Amateur Grass" "Amateur Clay" "Amateur Hardcourt" "Professional Grass" "Professional Clay" "Professional Hardcourt"; do
-            o=$(echo "$n" | tr 'A-Z ' 'a-z_').mp4; cp "others/GridTrackNet/Sample Video's/$n.mp4" others/GridTrackNet/clips/$o; cp others/GridTrackNet/clips/$o $o; done
-          python trial_gen.py grass clay hard night grass_empty clay_empty night_empty
-          python trial_wasb.py
-      - if: matrix.what != 'wasb'
-        run: |
-          python -m venv --system-site-packages s2 && s2/bin/pip install -q sports2d
-          if [ ${{ matrix.what }} = side ]; then s2/bin/python trial_sports2d.py data/side_sample-pexels-4902139.mp4 4 6; else s2/bin/python trial_sports2d.py data/rear_sample-pexels-4902161.mp4 2 2; fi
+      - run: |
+          curl -sfL -o models/pose_landmarker_heavy.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
+          python -m venv --system-site-packages s2 && s2/bin/pip install -q rtmlib onnxruntime
+          if [ ${{ matrix.what }} = side ]; then s2/bin/python trial_pose.py data/side_sample-pexels-4902139.mp4 4 3 237; else s2/bin/python trial_pose.py data/rear_sample-pexels-4902161.mp4 3 2 57,122,184; fi
