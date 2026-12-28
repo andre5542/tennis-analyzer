@@ -17,19 +17,19 @@ def one(path):
             img = cv2.imread(str(w[f])); hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
             mask = cv2.morphologyEx(cv2.inRange(hsv, ball.BALL_LO, ball.BALL_HI), cv2.MORPH_OPEN, np.ones((2,2), np.uint8))
             n, lab, st, cen = cv2.connectedComponentsWithStats(mask)
-            rows += [(f, *cen[i], st[i,4], st[i,2]/max(1, st[i,3]), 1) for i in range(1, n) if 6 <= st[i,4] <= 900]
+            rows += [(f, *cen[i], st[i,4], st[i,2]/max(1, st[i,3]), 1) for i in range(1, n) if 6 <= st[i,4] <= 3000]
             g.append((f, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.int16)))
             if len(g) == 3:
                 d = np.minimum(abs(g[1][1]-g[0][1]), abs(g[2][1]-g[1][1])).astype(np.uint8)
                 th = cv2.morphologyEx(cv2.threshold(d, 18, 255, cv2.THRESH_BINARY)[1], cv2.MORPH_OPEN, np.ones((2,2), np.uint8))
                 for c in cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
                     a = cv2.contourArea(c)
-                    if not 6 < a < 900: continue
+                    if not 6 < a < 3000: continue
                     (x, y), r = cv2.minEnclosingCircle(c)
-                    if a/(np.pi*r*r) > .35: rows.append((g[1][0], x, y, a, a/(np.pi*r*r), 0))
+                    if a/(np.pi*r*r) > .2: rows.append((g[1][0], x, y, a, a/(np.pi*r*r), 0))
                 g.pop(0)
         b = io.BytesIO(); np.savez_compressed(b, r=np.array(rows, np.float32)); text += enc(path.stem + ".blobs.npz", b.getvalue())
-        for f in keys[4::max(1, len(keys)//22)]:
+        for f in keys[8::max(1, len(keys)//22)] if path.stem[-3:] in ("143","146","771") else []:
             img = cv2.imread(str(w[f])); k = 760/max(img.shape[:2])*1.35
             text += enc(f"{path.stem}.{f:04d}.jpg", cv2.imencode(".jpg", cv2.resize(img, None, fx=k, fy=k), [1, 60])[1].tobytes())
     return text
