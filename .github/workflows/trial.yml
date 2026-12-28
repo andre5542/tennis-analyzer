@@ -7,7 +7,7 @@ permissions:
 jobs:
   trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -16,6 +16,15 @@ jobs:
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg libegl1 libgles2 libsndfile1 libgl1 >/dev/null
           pip install -q -r requirements.txt
-          mkdir -p models data ext
-      - run: python samples.py fetch --candidates pexels-4902771 pexels-4902146 pexels-4902143 pexels-4902165 pexels-4902163 pexels-4902161 pexels-4902153 pexels-4902139 || true
-      - run: python trial_height.py
+          mkdir -p models data
+          for m in full heavy; do curl -sfL -o models/pose_landmarker_$m.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
+          curl -sfL -o models/efficientdet_lite0.tflite https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
+          python samples.py fetch
+          python android/scripts/make_test_clips.py data/side_sample-pexels-4902139.mp4 clips && cp clips/side_toss.mp4 data/side_toss.mp4
+      - run: |
+          show() { d=output/$1; echo "OUT === $1 $2"; for f in toss ballspeed metrics; do [ -f $d/$f.csv ] && sed "s/^/OUT $f: /" $d/$f.csv; done; cat $d/height.txt 2>/dev/null | sed 's/^/OUT height /'; grep -o 'Some numbers here are[^<]*' $d/report.html | sed 's/^/OUT /' | head -2; grep -o '>approximate<\|>unreliable<' output/index.html | sort | uniq -c | sed 's/^/OUT /'; }
+          for c in side_sample-pexels-4902139 rear_sample-pexels-4902161 side_toss; do
+            python analyse.py data/$c.mp4 --no-frames --slowmo 0 | sed 's/^/OUT /'; show $c "no height"
+            for h in 1.78 1.35 none; do python analyse.py data/$c.mp4 --no-frames --slowmo 0 --height $h | grep -v "done in" | sed 's/^/OUT /'; show $c "height $h"
+              [ $h = 1.35 ] && python toss.py data/$c.mp4 --dry-run | sed 's/^/OUT toss.py /'; done
+          done
