@@ -8,8 +8,10 @@ import tennis.engine.session.MetricsCsv
 import java.io.File
 import kotlin.math.abs
 
-/** What the player said about a clip before it was analysed. */
-data class Setup(val angle: String, val rightHanded: Boolean)
+/** What the player said about a clip before it was analysed. [heightM] is theirs, null when they left it out. */
+data class Setup(val angle: String, val rightHanded: Boolean, val heightM: Double? = null) {
+    fun sameView(o: Setup) = angle == o.angle && rightHanded == o.rightHanded
+}
 
 /** One accepted serve. Points are in the crop's own pixels: `points[frame]` is 33 x (x, y), NaN unseen. */
 class Serve(
@@ -51,19 +53,26 @@ class Session(
     val out: Set<Int> = emptySet(),
     /** By metric, how far one serve's number may sit from another reading of it. Empty before version 2. */
     val margins: Map<String, Double> = emptyMap(),
+    /** The metres come from the player's height, for want of a toss to take them from: good to about 8%. */
+    val roughMetres: Boolean = false,
 ) {
+    /** What can be set against another session: not metres, once either session's are rough. */
+    fun comparable(other: Session?): List<Metrics.Row> =
+        metrics.filter { it.unit != "m" || !(roughMetres || other?.roughMetres == true) }.map { it.toRow() }
+
     val counted get() = serves.filter { it.number !in out }
 
     /** The same session with other serves taken out, its usual numbers worked out again from the rest. */
     fun without(out: Set<Int>): Session {
         val rows = Metrics.summarise(serves.filter { it.number !in out }.map { it.values }, setup.angle, margins)
         return Session(id, title, recordedAt, setup, fps, width, height, frameCount, algoVersion, foundBy, serves, rejected,
-            rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) }, warnings, stance, out, margins)
+            rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) }, warnings, stance, out, margins, roughMetres)
     }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("title", title).put("recorded_at", recordedAt)
         .put("angle", setup.angle).put("right_handed", setup.rightHanded)
+        .putOpt("height_m", setup.heightM).put("rough_metres", roughMetres)
         .put("fps", fps).put("width", width).put("height", height).put("frames", frameCount)
         .put("algo_version", algoVersion).put("found_by", foundBy)
         .put("warnings", JSONArray(warnings))
@@ -96,7 +105,7 @@ class Session(
 
         private fun session(o: JSONObject, margins: Map<String, Double>) = Session(
             id = o.getString("id"), title = o.getString("title"), recordedAt = o.getLong("recorded_at"),
-            setup = Setup(o.getString("angle"), o.getBoolean("right_handed")),
+            setup = Setup(o.getString("angle"), o.getBoolean("right_handed"), o.optDouble("height_m").takeIf { it.isFinite() }),
             fps = o.getDouble("fps"), width = o.getInt("width"), height = o.getInt("height"),
             frameCount = o.getInt("frames"), algoVersion = o.getInt("algo_version"), foundBy = o.getString("found_by"),
             serves = o.getJSONArray("serves").objects().map { s ->
@@ -122,6 +131,7 @@ class Session(
             out = o.optJSONArray("out")?.let { a -> (0 until a.length()).map(a::getInt).toSet() }.orEmpty(),
             stance = o.optJSONArray("stance")?.let { a -> FloatArray(a.length()) { if (a.isNull(it)) Float.NaN else a.getDouble(it).toFloat() } },
             margins = margins,
+            roughMetres = o.optBoolean("rough_metres"),
         )
 
         private fun JSONArray.objects() = List(length(), ::getJSONObject)
@@ -170,7 +180,7 @@ class SessionStore(private val root: File) {
 
     /** Where the player stood the last time the phone stood [setup]'s way, held upright as it is for filming. */
     fun lastStance(setup: Setup): FloatArray? =
-        list().firstOrNull { it.setup == setup && it.stance != null && abs(it.width * 16.0 / it.height - 9) < 0.5 }?.stance
+        list().firstOrNull { it.setup.sameView(setup) && it.stance != null && abs(it.width * 16.0 / it.height - 9) < 0.5 }?.stance
 
     fun delete(id: String) {
         val d = dir(id)

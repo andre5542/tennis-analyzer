@@ -31,7 +31,9 @@ files are the desktop's (`serves.csv`, `checkpoints.csv`, `serve_metrics.csv`,
 4. Each accepted serve is read again, a third time when the two readings
    disagree, and the most central one is kept. What they differ by is the margin
    shown beside each number. It adds about two thirds to the pose time.
-5. The toss is tracked by colour and by motion, and gives the scale in metres.
+5. The toss is tracked by colour and by motion, and gives the scale in metres. If
+   the player typed their height, their body in the picture checks that scale and
+   stands in for it when the toss gives none (`Stature.kt`).
 
 Each metric knows which camera angles it means anything at (`Metrics.LABELS`),
 and history only compares sessions filmed from the same angle and read by the

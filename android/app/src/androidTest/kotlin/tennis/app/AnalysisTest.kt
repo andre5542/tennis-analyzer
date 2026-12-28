@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -36,14 +37,14 @@ class AnalysisTest {
         return Uri.fromFile(f)
     }
 
-    private fun analyse(name: String, angle: String = "side"): Session {
+    private fun analyse(name: String, angle: String = "side", heightM: Double? = null): Session {
         val store = SessionStore(File(target.filesDir, "parity"))
         val id = name.removeSuffix(".mp4")
         store.delete(id)
         val stages = LinkedHashSet<Analysis.Stage>()
         var last = -1f
         val t0 = SystemClock.elapsedRealtime()
-        val s = Analysis(target, store).run(asset(name), id, name, 0L, Setup(angle, rightHanded = true)) { stage, p ->
+        val s = Analysis(target, store).run(asset(name), id, name, 0L, Setup(angle, rightHanded = true, heightM)) { stage, p ->
             if (stages.add(stage)) last = -1f
             assertTrue("$stage went backwards: $last to $p", p >= last && p <= 1f)
             last = p
@@ -87,7 +88,9 @@ class AnalysisTest {
     /** Three serves with bounces and strikes, so the session has medians to report. */
     @Test
     fun sessionWithSound() {
-        val s = analyse("side_session.mp4")
+        // Nobody's height here: a toss and a height that cannot both be right, to see the height win.
+        val s = analyse("side_session.mp4", heightM = 1.30)
+        assertTrue("${s.warnings}", s.roughMetres)
         assertEquals("sound", s.foundBy)
         assertEquals(3, s.serves.size)
         assertTrue("medians for ${s.metrics.map { it.id }}", s.metrics.size >= 8)
@@ -97,7 +100,9 @@ class AnalysisTest {
     /** The same session with tosses of known height drawn over it. */
     @Test
     fun tosses() {
-        val s = analyse("side_toss.mp4")
+        // The tosses are drawn for a 0.55 m torso, which is about 1.80 m of player.
+        val s = analyse("side_toss.mp4", heightM = 1.80)
+        assertFalse("${s.warnings}", s.roughMetres)
         assertEquals(3, s.serves.size)
         // Drawn 0.45, 0.60 and 0.75 m above the frame the ball is hit in, which may be read one frame off.
         s.serves.map { it.values.getValue("toss_height") }.zip(listOf(0.45, 0.60, 0.75)).forEach { (read, drawn) ->

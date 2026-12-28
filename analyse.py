@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from tennis import pose, provenance, videoio
+from tennis import pose, provenance, stature, videoio
 
 ROOT = Path(__file__).parent
 # The project venv when there is one (setup.sh makes it), otherwise whatever
@@ -65,11 +65,20 @@ def main() -> int:
                     help="how many serves to render slow-motion clips for")
     ap.add_argument("--reject", default="")
     ap.add_argument("--left-handed", action="store_true")
+    ap.add_argument("--height", default=None, metavar="1.78",
+                    help="the player's height, in metres or centimetres: a second "
+                         "ruler beside the toss. Kept for this session and for "
+                         "the ones after it; `--height none` forgets it")
     ap.add_argument("--audio-offset", type=int, default=None,
                     help="frames from the audio transient back to contact for "
                          "this session; recorded in output/<stem>/offset.txt "
                          "and reused by every later stage")
     args = ap.parse_args()
+    forget = (args.height or "").lower() == "none"
+    try:
+        height = None if forget or not args.height else stature.parse(args.height)
+    except ValueError as e:
+        ap.error(str(e))
 
     if not args.video.exists():
         print(f"no such video: {args.video}", file=sys.stderr)
@@ -87,6 +96,14 @@ def main() -> int:
         (out / "offset.txt").write_text(f"{args.audio_offset}\n")
         print(f"  audio offset set to {args.audio_offset} frames "
               f"(recorded in {out.name}/offset.txt)")
+
+    # The session's own file is the one every stage reads. The one in data/ only
+    # fills in sessions that have none yet.
+    if forget or height:
+        stature.write(ROOT / "data", height)
+        stature.write(out, height)
+    elif stature.read(out) is None:
+        stature.write(out, stature.read(ROOT / "data"))
 
     print(f"{info.path.name}   {info.width}x{info.height}  {info.fps:g} fps  "
           f"{info.duration/60:.1f} min   angle={info.angle}")
@@ -119,7 +136,7 @@ def main() -> int:
     # Toss before metrics, because metrics.py divides its racket head speed by
     # the `px_per_m` toss.csv carries.
     run("toss     ball tracking", ["toss.py", v] + rej + hand,
-        out / "toss.csv", args.force)
+        out / "toss.csv", args.force or forget)
     # These read the cache and are cheap, so always refresh them — they are
     # the stages whose thresholds change most often.
     run("metrics  mechanics summary", ["metrics.py", v] + rej + hand)
@@ -128,7 +145,7 @@ def main() -> int:
     # and its image motion is not its speed.
     if info.angle == "side":
         run("ball     outgoing speed", ["ballspeed.py", v] + hand,
-            out / "ballspeed.csv", args.force)
+            out / "ballspeed.csv", args.force or forget)
     if args.slowmo:
         run("slowmo   clips", ["slowmo.py", v, "--limit", str(args.slowmo),
                                "--crop"], out / "slowmo", args.force)

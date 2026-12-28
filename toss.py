@@ -24,21 +24,26 @@ from pathlib import Path
 
 import numpy as np
 
-from tennis import ball, events, pose, session, stats, videoio
+from tennis import ball, events, pose, session, stats, stature, videoio
 
 ROOT = Path(__file__).parent
 
 
 def _write(out_dir: Path, results: list, detectors: dict,
-           flag: str = "") -> Path:
-    """`flag` goes on every measured row, whose metres all share one scale."""
+           flag: str = "", body_scale: float | None = None,
+           by_height: bool = False) -> Path:
+    """`flag` goes on every measured row, whose metres all share one scale.
+
+    The last two columns are there only when the player gave a height.
+    """
     dest = out_dir / "toss.csv"
     with dest.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["serve", "apex_frame", "apex_height_torso", "apex_height_m",
                     "apex_x_torso", "x_at_contact_torso", "rise_time_s",
                     "px_per_m", "n_points", "residual_px", "detector",
-                    "rejected", "warning"])
+                    "rejected", "warning"]
+                   + (["height_px_per_m", "scale_from"] if body_scale else []))
         for m in results:
             w.writerow([m.serve_index, round(m.apex_frame, 2),
                         round(m.apex_height, 3), round(m.apex_height_m, 3),
@@ -46,7 +51,9 @@ def _write(out_dir: Path, results: list, detectors: dict,
                         round(m.rise_time, 3), round(m.px_per_m, 1),
                         m.n_points, round(m.residual, 2),
                         detectors.get(m.serve_index, ""), m.rejected,
-                        "" if m.rejected else flag])
+                        "" if m.rejected else flag]
+                       + ([round(body_scale, 1), "height" if by_height else "toss"]
+                          if body_scale else []))
     return dest
 
 
@@ -72,6 +79,9 @@ def main() -> int:
     ap.add_argument("--bright", action="store_true",
                     help="also try the bright-blob detector on night footage; "
                          "opt-in until measured, see ball.detect_bright")
+    ap.add_argument("--height", type=stature.parse, default=None,
+                    help="the player's height, 1.78 or 178, in place of the one "
+                         "kept with the session (see analyse.py --height)")
     ap.add_argument("--debug", action="store_true",
                     help="keep extracted frames for inspection")
     args = ap.parse_args()
@@ -90,6 +100,8 @@ def main() -> int:
     results: list[ball.TossMeasurement] = []
     detections: list[tuple] = []
     torsos: list[float] = []          # for the scale check below
+    bodies: list[float] = []          # the same check, when a height was given
+    height_m = args.height or stature.read(out_dir)
     retime: list[float] = []          # duplicate_factor per serve window
 
     print(f"{info.stem}   angle={info.angle}   {len(tracks)} serves")
@@ -118,6 +130,7 @@ def main() -> int:
 
         if np.isfinite(torso):
             torsos.append(torso)
+        bodies.append(stature.body_px(tr, ev.frames["contact"]))
         midline = float(np.nanmean(np.concatenate([shoulders, hips])[:, 0]))
         # Everything below the shoulders is body, court, hopper and loose
         # balls -- far more numerous than the one ball we want.
@@ -163,7 +176,11 @@ def main() -> int:
               "scale from gravity is wrong by that factor squared")
     # The scale, the refit at that scale and which detector to believe all
     # happen in `ball.resolve`.
-    r = ball.resolve(detections, info.fps, torsos, slowed)
+    body_scale = stature.scale(bodies, height_m)
+    if height_m and not body_scale:
+        print("  ! the whole body, feet included, was never in the picture, so "
+              "the height is no use here")
+    r = ball.resolve(detections, info.fps, torsos, slowed, body_scale)
     results, detectors = r.results, r.detectors
     for note in r.notes:
         print(f"  {note}")
@@ -195,9 +212,17 @@ def main() -> int:
         # `ball.scale_warning` rather than the band inline, because
         # `ballspeed.py` divides by this same number and has to apply the
         # same test -- see that function.
-        warning = ball.scale_flag(torso_px, scale_px_m)
-        flag = "   <-- implausible; distrust this session's metres" \
-            if warning else ""
+        if r.by_height:
+            warning = ball.FROM_HEIGHT
+        elif body_scale:
+            warning = ("" if stature.agree(scale_px_m, body_scale)
+                       else ball.disagreement(scale_px_m, body_scale))
+            print(f"  scale check: {scale_px_m:.0f} px/m by the toss, "
+                  f"{body_scale:.0f} by your height")
+        else:
+            warning = ball.scale_flag(torso_px, scale_px_m)
+        flag = "" if not warning or r.by_height else \
+            "   <-- implausible; distrust this session's metres"
         print(f"  scale check: torso reads {torso_px / scale_px_m:.2f} m "
               f"(expect 0.36-0.39 side, 0.41-0.44 rear){flag}")
     print()
@@ -210,10 +235,12 @@ def main() -> int:
     if args.dry_run:
         print(f"  --dry-run: {out_dir/'toss.csv'} left alone")
     else:
-        _write(out_dir, results, detectors, warning)
+        _write(out_dir, results, detectors, warning, body_scale, r.by_height)
     if not ok:
-        print("  no toss arcs recovered")
-        return 1
+        print("  no toss arcs recovered" + (
+            "; the metres come from your height" if r.by_height else ""))
+        # With a scale, the stages after this one still have what they need.
+        return 0 if r.by_height else 1
 
     def stat(name, vals, unit):
         v = np.array(vals)

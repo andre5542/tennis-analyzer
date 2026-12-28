@@ -2078,6 +2078,156 @@ def test_toss_that_leaves_the_frame_still_gives_a_scale() -> None:
               ball.scale_from_toss_csv(p) is None)
 
 
+def _figure(T: int = 60, knee: float = 0.0, lean: float = 0.0, fps: float = 30.0,
+            leg_seen: float = 0.9) -> pose.PoseTrack:
+    """A side-on body whose segments add up to 300 px, bent at the knee and the
+    hip by `knee` and `lean` degrees."""
+    k, a = np.radians(knee), np.radians(lean)
+    xy = np.zeros((T, 33, 2), np.float32)
+    knees = np.array([500.0 + 80 * np.sin(k), 420.0 - 0.0])
+    ankle = np.array([500.0, 420.0 + 80 * np.cos(k)])
+    hip = knees + 70 * np.array([-np.sin(k), -np.cos(k)])
+    shoulder = hip + 100 * np.array([np.sin(a), -np.cos(a)])
+    ear = shoulder + 40 * np.array([np.sin(a), -np.cos(a)])
+    for js, at in (((25, 26), knees), ((27, 28), ankle), ((23, 24), hip),
+                   ((11, 12), shoulder), ((7, 8), ear), ((0,), ear + (8, 0)),
+                   ((29, 30), ankle + (0, 10))):
+        xy[:, list(js)] = at
+    vis = np.full((T, 33), leg_seen, np.float32)
+    return pose.PoseTrack(1, 100, fps, xy, vis, (0, 0, 0, 0))
+
+
+def test_a_bent_player_is_as_tall_as_a_straight_one() -> None:
+    """The defect in nose-to-ankle: it calls a player who bends smaller."""
+    from tennis import stature
+
+    straight = stature.body_px(_figure(), 150)
+    bent = stature.body_px(_figure(knee=50, lean=40), 150)
+    check("the body adds up along its segments", abs(straight - 300) < 0.5, f"{straight:.1f}")
+    check("and bending takes nothing off it", abs(bent / straight - 1) < 0.05,
+          f"{bent:.1f} against {straight:.1f}")
+    pose.TRUE_TORSO = True
+    try:
+        tall = [float(np.nanmedian(_figure(knee=k, lean=a).body_height()))
+                for k, a in ((0, 0), (50, 40))]
+    finally:
+        pose.TRUE_TORSO = False
+    check("where nose to ankle loses a fifth of it", tall[1] < 0.8 * tall[0],
+          f"{tall[1]:.0f} against {tall[0]:.0f}")
+
+    check("legs out of the picture are no body at all",
+          np.isnan(stature.body_px(_figure(leg_seen=0.2), 150)))
+    one = _figure()
+    one.visibility[:, 25] = 0.1
+    one.xy[:, 25] += 400
+    check("one leg is enough, and the guessed one stays out",
+          abs(stature.body_px(one, 150) - 300) < 0.5)
+    few = _figure()
+    few.visibility[: 45, [25, 26]] = 0.1
+    check("a few whole pictures out of many are not",
+          np.isnan(stature.body_px(few, 150)))
+
+
+def test_a_height_is_typed_in_any_usual_way() -> None:
+    from tennis import stature
+
+    for text in ("1.78", "1,78", "178", "178 cm", "1.78m", " 178 CM\n"):
+        check(f"{text!r} is 1.78 m", stature.parse(text) == 1.78)
+    for text in ("5.10", "17.8", "0", "tall", ""):
+        try:
+            stature.parse(text)
+            check(f"{text!r} is refused", False)
+        except ValueError:
+            check(f"{text!r} is refused", True)
+    with tempfile.TemporaryDirectory() as tmp:
+        check("no height kept is no height", stature.read(tmp) is None)
+        stature.write(tmp, 1.78)
+        made = (Path(tmp) / stature.FILE).stat().st_mtime_ns
+        stature.write(tmp, 1.78)
+        check("the same height again touches nothing",
+              (Path(tmp) / stature.FILE).stat().st_mtime_ns == made
+              and stature.read(tmp) == 1.78)
+        stature.write(tmp, None)
+        check("and it can be forgotten", stature.read(tmp) is None)
+
+
+def test_the_height_checks_the_toss_and_stands_in_for_it() -> None:
+    from tennis import ball, stature
+    import toss
+
+    fps, torso = 60.0, 87.0          # a legacy torso of 0.38 m at 230 px/m
+
+    def session(px_per_m, last_y=None, n=4):
+        """Tosses falling at `px_per_m`; seen only below `last_y` when given."""
+        out = []
+        for i in range(n):
+            contact = 1000 + 500 * i
+            f = np.arange(contact - 60, contact)
+            y = 100 + 0.5 * 9.81 * px_per_m * ((f - contact) / fps + 0.36) ** 2
+            keep = np.ones(len(f), bool) if last_y is None else (
+                (y > last_y) & (f < contact - 22))
+            t = ball.BallTrack(f[keep], np.full(keep.sum(), 700.0), y[keep])
+            out.append(({"motion": t, "colour": t}, i + 1, contact, torso, 700.0))
+        return out
+
+    def told(d, **kw):
+        return ball.resolve(d, fps, [torso] * len(d), **kw)
+
+    good = session(230.0)
+    plain, checked = told(good), told(good, body_scale=245.0)
+    check("a toss the height agrees with is left alone",
+          vars(plain) == vars(checked) or repr(plain) == repr(checked))
+
+    # 31% too few pixels a metre: speeds 31% too high, and the torso, at
+    # 0.49 m, still inside the band made for every adult.
+    fast = session(176.0)
+    r = told(fast)
+    check("a speed 31% too high passes the torso check", r.scale is not None
+          and ball.scale_flag(torso, r.scale) == "", f"{r.scale}")
+    r = told(fast, body_scale=230.0)
+    check("and not the height", r.by_height and r.scale == 230.0, r.source)
+
+    off = [(t, i, c, tor, m) for t, i, c, tor, m in session(230.0, last_y=170)]
+    check("tosses lost on the way up give no scale", told(off).scale is None,
+          f"{told(off).scale}")
+    r = told(off, body_scale=230.0)
+    check("the height gives one", r.by_height and r.scale == 230.0)
+    check("but no toss is made up", all(m.rejected for m in r.results))
+
+    r = told(good, slowed=2.0, body_scale=100.0)
+    check("slow motion is not patched: its seconds are wrong too",
+          not r.by_height and r.scale != 100.0)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        p = toss._write(tmp, plain.results, plain.detectors)
+        head = p.read_text().splitlines()[0]
+        check("without a height toss.csv has the columns it had",
+              head.endswith("rejected,warning"), head)
+        check("and the torso is what judges", ball.scale_verdict(p, 200.0, 230.0)
+              .startswith("implausible-scale(torso"))
+        check("as when there is no file", ball.scale_verdict("", torso, 230.0) == "")
+        toss._write(tmp, checked.results, checked.detectors, "", 245.0)
+        check("a small player is not called wrong once the height is known",
+              ball.scale_verdict(p, 60.0, 230.0) == ""
+              and ball.scale_flag(60.0, 230.0) != "")
+        check("nor a wrong scale right", ball.scale_verdict(p, torso, 180.0)
+              .startswith("implausible-scale("))
+        r = told(off, body_scale=230.0)
+        toss._write(tmp, r.results, r.detectors, ball.FROM_HEIGHT, 230.0, True)
+        check("every reader gets the height's scale",
+              ball.scale_from_toss_csv(p) == 230.0)
+        w = ball.scale_verdict(p, torso, 230.0)
+        check("and says so", w == ball.FROM_HEIGHT and ball.how_sure(w) == "approximate"
+              and ball.how_sure("implausible-scale(x)") == "not believable")
+
+    check("two scales agree up to a fifth", stature.agree(230.0, 275.0)
+          and stature.agree(275.0, 230.0) and not stature.agree(230.0, 290.0)
+          and not stature.agree(230.0, None))
+    check("no height, no second scale", stature.scale([300.0], None) is None
+          and stature.scale([float("nan")], 1.8) is None)
+
+
 def test_pose_parity_compares_like_with_like() -> None:
     """pose_parity.py measures distance only where both tracks saw a player,
     over the true torso, and pairs checkpoints serve by serve."""
@@ -2731,6 +2881,9 @@ def main() -> int:
     print("              ");         test_still_ball_filter_is_opt_in()
     print("fill-in detectors");      test_fill_in_detectors_only_ever_add()
     print("              ");         test_bright_detector_follows_a_grey_streak_at_night()
+    print("player's height");        test_a_bent_player_is_as_tall_as_a_straight_one()
+    print("              ");         test_a_height_is_typed_in_any_usual_way()
+    print("              ");         test_the_height_checks_the_toss_and_stands_in_for_it()
     print("speed warnings");         test_an_unbelievable_speed_is_flagged_in_every_saved_file()
 
     print()

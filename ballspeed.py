@@ -147,10 +147,13 @@ def main() -> int:
     if torsos and not args.px_per_m:
         # Saved on every measured row as well as printed: the CSV is what the
         # report and the front page read.
-        flag = ball.scale_flag(float(np.median(torsos)), px_per_m)
-        why = ball.scale_warning(float(np.median(torsos)), px_per_m)
-        if why:
-            print(f"\n  ! {why}")
+        flag = ball.scale_verdict(toss_path, float(np.median(torsos)), px_per_m)
+        if flag == ball.FROM_HEIGHT:
+            print("\n  metres come from your height, not from the toss: good to "
+                  "about 8%")
+        elif flag:
+            print(f"\n  ! {flag}: distrust every figure below that is in m, "
+                  "km/h or m/s")
     print()
 
     W = pose.R_WRIST if rh else pose.L_WRIST

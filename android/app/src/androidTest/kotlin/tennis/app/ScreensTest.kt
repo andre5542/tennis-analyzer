@@ -37,6 +37,7 @@ class ScreensTest : ByTouch() {
         // Not startable until the angle is given: a wrong one would spoil every number unseen.
         assertTrue("startable with no angle", pressable("Find my serves") == null)
         tap("From the side")
+        waitFor("Height in cm, if you like")
         shoot("2-setup")
         tap("Find my serves")
         waitFor("Watching each serve", 120)

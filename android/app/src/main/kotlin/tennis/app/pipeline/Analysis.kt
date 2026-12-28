@@ -23,6 +23,7 @@ import tennis.engine.metrics.Metrics
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.PoseTrack
 import tennis.engine.pose.Readings
+import tennis.engine.pose.Stature
 import tennis.engine.segment.Candidates
 import tennis.engine.segment.ServeCandidate
 import tennis.engine.session.MetricsCsv
@@ -145,12 +146,13 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                 progress(Stage.TOSS, i.toFloat() / kept.size)
                 TossPass.look(clip, c.index, track, ev, rh, check)
             }
-            val tosses = Toss.resolve(seen, fps, footage.slowed)
+            val bodyScale = Stature.scale(kept.map { (_, track, ev) -> Stature.bodyPx(track, ev.contact) }, setup.heightM)
+            val tosses = Toss.resolve(seen, fps, footage.slowed, bodyScale)
             // Gravity is the ruler, and slow motion bends it.
             val metres = footage.slowed < 1.2 && Toss.believable(tosses, seen)
             val netward = Toss.netward(kept.map { (_, track, ev) -> track to ev.contact }, rh)
             val byServe = tosses.results.associate { it.serve to Toss.values(it, metres, setup.angle, netward) }
-            Log.i("Analysis", "$title: toss in ${(System.nanoTime() - began) / 1_000_000} ms, scale ${tosses.scale}, torso ${Toss.torsoM(tosses, seen)} m, net $netward, " +
+            Log.i("Analysis", "$title: toss in ${(System.nanoTime() - began) / 1_000_000} ms, scale ${tosses.scale}, by height $bodyScale, torso ${Toss.torsoM(tosses, seen)} m, net $netward, " +
                 tosses.results.joinToString { "${it.serve} ${it.rejected.ifEmpty { "%.2f m, %.2f".format(it.apexHeightM, it.xAtContact) }} ${tosses.detectors[it.serve]}" })
 
             val dir = store.dir(id).apply { mkdirs() }
@@ -164,7 +166,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
             File(dir, "serves.csv").writeText(ServesCsv.serves(candidates))
             File(dir, "checkpoints.csv").writeText(ServesCsv.checkpoints(stills))
             File(dir, "metrics.csv").writeText(MetricsCsv.write(rows))
-            File(dir, "toss.csv").writeText(TossCsv.write(tosses, if (metres) "" else Toss.torsoM(tosses, seen)?.let(TossCsv::flag).orEmpty()))
+            File(dir, "toss.csv").writeText(TossCsv.write(tosses, TossCsv.flag(tosses, Toss.torsoM(tosses, seen), metres)))
 
             val session = Session(
                 id, title, recordedAt, setup, fps, clip.width, clip.height, clip.frameCount, ALGO_VERSION,
@@ -173,6 +175,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                 about + Words.toss(kept.size, tosses, metres),
                 Stance.typical(kept.mapNotNull { (_, track, _) -> Stance.of(track, clip.width, clip.height) }),
                 margins = margins,
+                roughMetres = tosses.byHeight,
             )
             store.save(session)
             Log.i("Analysis", "$title: ${pose.timing()}")

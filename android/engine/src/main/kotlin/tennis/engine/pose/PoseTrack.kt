@@ -3,6 +3,8 @@ package tennis.engine.pose
 /** BlazePose's 33-landmark indices, the ones the engine actually reads. */
 object Landmark {
     const val NOSE = 0
+    const val L_EAR = 7
+    const val R_EAR = 8
     const val L_SHOULDER = 11
     const val R_SHOULDER = 12
     const val L_ELBOW = 13
@@ -15,6 +17,8 @@ object Landmark {
     const val R_KNEE = 26
     const val L_ANKLE = 27
     const val R_ANKLE = 28
+    const val L_HEEL = 29
+    const val R_HEEL = 30
     const val COUNT = 33
 }
 

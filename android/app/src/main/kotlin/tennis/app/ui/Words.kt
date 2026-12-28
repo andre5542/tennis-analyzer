@@ -156,7 +156,10 @@ object Words {
             else if (read == 0) "The ball could not be followed on the toss. It shows best against a plain background, in daylight."
             else if (read < serves) "The toss could be followed on $read of $serves serves."
             else null,
-            if (read > 0 && !metres) "How high you toss is left out: by the ball's fall, you would not be a person's size in this video." else null,
+            if (read > 0 && !metres) "How high you toss is left out: by the ball's fall, you would not be ${if (r.bodyScale == null) "a person's size" else "your own height"} in this video."
+            else if (read > 0 && r.byHeight) "How high you toss is approximate: the ball's fall gave no size to trust, so it is worked out from your height, to within about a tenth. " +
+                "It is not compared with other sessions."
+            else null,
         )
     }
 

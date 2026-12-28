@@ -78,7 +78,7 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
     var asking by remember { mutableStateOf(false) }
     val before by produceState<Session?>(null, s.id) { value = withContext(Dispatchers.IO) { store.previous(s) } }
     val changes = remember(s, before) {
-        before?.let { b -> History.changes(s.metrics.map { it.toRow() }, b.metrics.map { it.toRow() }) }.orEmpty()
+        before?.let { b -> History.changes(s.comparable(b), b.comparable(s)) }.orEmpty()
     }
     Page(Words.date(s.recordedAt), onBack, actions = { TextButton(onClick = { asking = true }) { Text("Delete") } }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -141,7 +141,7 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
 @Composable
 private fun PracticeCard(s: Session, before: Session?, onServe: (Int, String) -> Unit) {
     val r = remember(s, before) {
-        Practice.report(s.metrics.map { it.toRow() }, before?.metrics?.map { it.toRow() }, s.setup.angle, s.fps, before?.fps ?: s.fps)
+        Practice.report(s.metrics.map { it.toRow() }, before?.comparable(s), s.setup.angle, s.fps, before?.fps ?: s.fps)
     }
     val first = r.practise.firstOrNull()
     Card(Modifier.fillMaxWidth()) {
