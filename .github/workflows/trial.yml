@@ -23,8 +23,9 @@ jobs:
           python android/scripts/make_test_clips.py data/side_sample-pexels-4902139.mp4 clips && cp clips/side_toss.mp4 data/side_toss.mp4
       - run: |
           show() { d=output/$1; echo "OUT === $1 $2"; for f in toss ballspeed metrics; do [ -f $d/$f.csv ] && sed "s/^/OUT $f: /" $d/$f.csv; done; cat $d/height.txt 2>/dev/null | sed 's/^/OUT height /'; grep -o 'Some numbers here are[^<]*' $d/report.html | sed 's/^/OUT /' | head -2; grep -o '>approximate<\|>unreliable<' output/index.html | sort | uniq -c | sed 's/^/OUT /'; }
-          for c in side_sample-pexels-4902139 rear_sample-pexels-4902161 side_toss; do
-            python analyse.py data/$c.mp4 --no-frames --slowmo 0 | sed 's/^/OUT /'; show $c "no height"
-            for h in 1.78 1.35 none; do python analyse.py data/$c.mp4 --no-frames --slowmo 0 --height $h | grep -v "done in" | sed 's/^/OUT /'; show $c "height $h"
-              [ $h = 1.35 ] && python toss.py data/$c.mp4 --dry-run | sed 's/^/OUT toss.py /'; done
-          done
+          c=side_sample-pexels-4902139
+          for h in 1.78 none; do timeout 500 python analyse.py data/$c.mp4 --no-frames --slowmo 0 --height $h | sed 's/^/OUT /'; show $c "height $h"; ls output/$c | sed 's/^/OUT has /'; done
+          c=side_toss
+          python pass1.py data/$c.mp4; python pass2.py data/$c.mp4; mkdir -p output/$c
+          for h in 178 135; do python toss.py data/$c.mp4 --height $h | sed 's/^/OUT /'; show $c "height $h" 2>/dev/null; done
+          python metrics.py data/$c.mp4 | sed 's/^/OUT m /' | head -40
