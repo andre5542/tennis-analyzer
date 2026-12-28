@@ -17,11 +17,5 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg libegl1 libgles2 libsndfile1 libgl1 >/dev/null
           pip install -q -r requirements.txt
           mkdir -p models data ext
-          for m in full heavy; do curl -sfL -o models/pose_landmarker_$m.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
-          curl -sfL -o ext/s.tgz https://files.pythonhosted.org/packages/9f/10/98401fdeaf77ffcb1deb5877ced538820884f06ffcdadd2d07febbbd3144/sports2d-0.8.35.tar.gz
-          curl -sfL -o ext/p.tgz https://files.pythonhosted.org/packages/2e/8b/dab7f477c1d30ea734795f6b3d230cb38bd1e777656e0a92f755bf6caa0c/pose2sim-0.10.51.tar.gz
-          echo "27bf3cefa32dcfbaabb2527a96587ee29d93262a52697de0f7376678b936f946  ext/s.tgz
-          6ec8ac35b2f2b866bdc0112197f02bc14e46ad4ce48779326320f2d932ee5ff0  ext/p.tgz" | sed 's/^ *//' | sha256sum -c
-          tar xzf ext/s.tgz -C ext && tar xzf ext/p.tgz -C ext
-      - run: python samples.py fetch --candidates || true
+      - run: python samples.py fetch --candidates pexels-4902771 pexels-4902146 pexels-4902143 pexels-4902165 pexels-4902163 pexels-4902161 pexels-4902153 pexels-4902139 || true
       - run: python trial_height.py
