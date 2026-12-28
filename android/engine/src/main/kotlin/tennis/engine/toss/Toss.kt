@@ -5,6 +5,7 @@ import tennis.engine.events.Events
 import tennis.engine.metrics.Stats
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.PoseTrack
+import tennis.engine.pose.Stature
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -70,7 +71,9 @@ object Toss {
     /** What was seen of one serve's toss, by each detector, and where the player was at contact. */
     class Seen(val serve: Int, val contact: Int, val torso: Double, val midline: Double, val tracks: Map<String, Track>)
 
-    class Resolved(val results: List<Measured>, val detectors: Map<Int, String>, val scale: Double?)
+    /** [bodyScale] is px/m by the player's height, null when they gave none; [byHeight] when [scale] is that one. */
+    class Resolved(val results: List<Measured>, val detectors: Map<Int, String>, val scale: Double?,
+                   val bodyScale: Double? = null, val byHeight: Boolean = false)
 
     class Body(val torso: Double, val midline: Double, val shoulderY: Double)
 
@@ -244,13 +247,16 @@ object Toss {
             (line[1] - midline) / torso, (apexF - f.first()) / fps, pxPerM, f.size, resid)
     }
 
-    /** Does this arc, fitted freely, fall at the session's gravity? */
-    private fun fallsAt(t: Track, contact: Int, fps: Double, scale: Double): Boolean {
+    /** The px/m this one arc falls at, fitted freely; null when too short. */
+    private fun ownScale(t: Track, contact: Int, fps: Double): Double? {
         val a = Arc(t, contact)
-        if (a.f.size < MIN_RISE_POINTS) return false
-        val c = parabola(a.f, a.y, null).first ?: return false
-        return abs(2 * c[0] * fps * fps / GRAVITY / scale - 1) <= FILL_SCALE_TOL
+        if (a.f.size < MIN_RISE_POINTS) return null
+        return parabola(a.f, a.y, null).first?.let { 2 * it[0] * fps * fps / GRAVITY }
     }
+
+    /** Does this arc, fitted freely, fall at the session's gravity? */
+    private fun fallsAt(t: Track, contact: Int, fps: Double, scale: Double): Boolean =
+        ownScale(t, contact, fps)?.let { abs(it / scale - 1) <= FILL_SCALE_TOL } == true
 
     /** False too when there is nothing to check with: `scale_ok`. */
     private fun scaleOk(torsoPx: Double, scale: Double?) =
@@ -275,14 +281,18 @@ object Toss {
      * `resolve`: every serve's toss at one scale for the session. "colour" and "motion" are always
      * believed first; any other detector may only fill in a serve they lost, or rescue a session
      * they have no believable scale for. [slowed] is how many times slower than life the video is.
+     * [bodyScale] (`Stature`), when there is one, judges every scale in place of the torso, and is
+     * the session's when the tosses give none it can agree with. Not in slow motion, where a metre
+     * would be right and a second would not.
      */
-    fun resolve(seen: List<Seen>, fps: Double, slowed: Double = 1.0): Resolved {
-        if (seen.isEmpty()) return Resolved(emptyList(), emptyMap(), null)
+    fun resolve(seen: List<Seen>, fps: Double, slowed: Double = 1.0, bodyScale: Double? = null): Resolved {
+        if (seen.isEmpty()) return Resolved(emptyList(), emptyMap(), null, bodyScale)
         val torsoPx = seen.map { it.torso }.filter { it.isFinite() }.let { if (it.isEmpty()) Double.NaN else Stats.median(it.toDoubleArray()) }
         val names = seen.flatMap { it.tracks.keys }.distinct()
         val base = INCUMBENTS.filter { it in names }
         val fillers = names.filter { it !in INCUMBENTS }
 
+        fun believable(scale: Double?) = if (bodyScale != null) Stature.agree(scale, bodyScale) else scaleOk(torsoPx, scale)
         fun fit(name: String, scale: Double?) = seen.map { measure(it.tracks.getValue(name), it.serve, it.contact, fps, it.torso, it.midline, scale) }
         fun clean(m: List<Measured>) = m.filter { it.rejected.isEmpty() && it.pxPerM.isFinite() }.map { it.pxPerM }
         fun gated(name: String, at: Double) = fit(name, at).zip(seen) { m, d ->
@@ -296,28 +306,42 @@ object Toss {
                    else fits.filter { it.rejected == "left-frame-top" && it.pxPerM.isFinite() }.map { it.pxPerM }
         var scale = if (good.size >= 3) median(good) else if (rise.isNotEmpty()) median(rise) else null
         // A scale off half an arc is rough: it has to agree with the player's size before anything uses it.
-        if (scale != null && good.isEmpty() && torsoPx.isFinite() && !scaleOk(torsoPx, scale)) scale = null
+        if (scale != null && good.isEmpty() && torsoPx.isFinite() && !believable(scale)) scale = null
 
         var (results, who) = firstMeasured(base.map { it to fit(it, scale) })
         val nBase = results.count { it.rejected.isEmpty() }
         if (slowed <= SLOWED) {
             val s = scale
-            if (good.size >= 3 && s != null && scaleOk(torsoPx, s)) {
+            if (good.size >= 3 && s != null && believable(s)) {
                 val (r, filled) = firstMeasured(listOf("" to results) + fillers.map { it to gated(it, s) })
                 results = r
                 who = filled.mapValues { (i, n) -> n.ifEmpty { who.getValue(i) } }
             } else for (name in fillers) {
                 val own = clean(fit(name, null))
                 val at = if (own.size >= 3) median(own) else continue
-                if (!scaleOk(torsoPx, at)) continue
+                if (!believable(at)) continue
                 val (got, by) = firstMeasured((base + fillers).map { it to gated(it, at) })
                 if (got.count { it.rejected.isEmpty() } <= nBase) continue
                 results = got; who = by; scale = at; rise = emptyList()
                 break
             }
         }
+        // With no scale of its own a session is measured arc by arc, each at its own.
+        val now = scale ?: clean(results).let { if (it.isEmpty()) null else median(it) }
+        val byHeight = bodyScale != null && slowed <= SLOWED && !believable(now)
+        if (byHeight) {
+            // Only a ball that falls at that scale is measured in it: pinned to a curve that is not
+            // its own, it would come out at the wrong height.
+            val (got, by) = firstMeasured((base + fillers).map { name ->
+                name to fit(name, bodyScale).zip(seen) { m, d ->
+                    if (m.rejected.isNotEmpty() || Stature.agree(ownScale(d.tracks.getValue(name), d.contact, fps), bodyScale)) m
+                    else m.but(rejected = "not-falling-at-session-scale")
+                }
+            })
+            results = got; who = by; scale = bodyScale; rise = emptyList()
+        }
         if (scale == null || rise.isEmpty()) results = results.map { if (it.rejected == "left-frame-top") it.but(pxPerM = Double.NaN) else it }
-        return Resolved(results, who, scale)
+        return Resolved(results, who, scale, bodyScale, byHeight)
     }
 
     /** The player's torso in metres by this session's scale, or null with no toss to take one from. */
@@ -327,6 +351,14 @@ object Toss {
         return Stats.median(seen.map { it.torso }.toDoubleArray()) / Stats.median(ok.map { it.pxPerM }.toDoubleArray())
     }
 
-    /** Whether this session's metres mean anything: they have to give a person's size. */
-    fun believable(r: Resolved, seen: List<Seen>) = torsoM(r, seen)?.let { it in PLAUSIBLE_TORSO_M } == true
+    /** Whether this session's metres mean anything: they have to give this player's size, or a person's when it is not known. */
+    fun believable(r: Resolved, seen: List<Seen>): Boolean {
+        if (r.byHeight) return true
+        if (r.bodyScale == null) return torsoM(r, seen)?.let { it in PLAUSIBLE_TORSO_M } == true
+        return Stature.agree(measuredAt(r), r.bodyScale)
+    }
+
+    /** The px/m the measured tosses were divided by, or null with none. */
+    fun measuredAt(r: Resolved): Double? =
+        r.results.filter { it.rejected.isEmpty() }.let { if (it.isEmpty()) null else Stats.median(it.map { m -> m.pxPerM }.toDoubleArray()) }
 }

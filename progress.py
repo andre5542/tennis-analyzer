@@ -23,7 +23,7 @@ import csv
 from pathlib import Path
 
 import index
-from tennis import pose, provenance, stats
+from tennis import ball, pose, provenance, stats
 
 ROOT = Path(__file__).parent
 
@@ -161,7 +161,7 @@ def _report(sessions, args) -> None:
             if row.get("warning"):
                 print(f"   {n:<{width}} median {row['median']:>8.2f}   "
                       f"IQR {row['iqr']:>6.2f}   n={int(row['n']):<4}"
-                      f"  ! not believable: {row['warning']}")
+                      f"  ! {ball.how_sure(row['warning'])}: {row['warning']}")
                 continue
             if n in old:
                 change = "  (read by another version, not compared)"
@@ -200,7 +200,7 @@ def _report(sessions, args) -> None:
         base = next(((r[0], r[1]) for r in toss_rows if not r[4]), None)
         for n, mid, iqr, cnt, why in toss_rows:
             if why:
-                change = f"  ! not believable: {why}"
+                change = f"  ! {ball.how_sure(why)}: {why}"
             else:
                 change = "" if n == base[0] else f"  ({mid-base[1]:+.2f} m)"
             print(f"   {n:<{width}} median {mid:>8.2f} m  "

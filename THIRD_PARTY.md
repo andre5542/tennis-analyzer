@@ -45,6 +45,12 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+**Sports2D and Pose2Sim** (https://github.com/davidpagnon/Sports2D,
+https://github.com/perfanalytics/pose2sim), BSD 3-Clause, by David Pagnon and
+contributors. No code of theirs is here. `tennis/stature.py` takes from them the
+idea of turning pixels into metres with the player's height, added up along the
+body's segments, and its one constant was measured on Pose2Sim's demo videos.
+
 `android/gradlew`, `android/gradlew.bat` and `gradle-wrapper.jar` are Gradle's
 wrapper, Apache License 2.0.
 

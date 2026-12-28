@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # `slowmo` is a directory, and that is deliberate: it is the stage's output as
 # a whole, so re-rendering one clip does not mark the rest current.
 SOURCES: dict[str, tuple[str, ...]] = {
-    "toss.csv": ("toss.py", "tennis/ball.py", "tennis/events.py"),
+    "toss.csv": ("toss.py", "tennis/ball.py", "tennis/events.py",
+                 "tennis/stature.py", "./height.txt"),
     "ballspeed.csv": ("ballspeed.py", "tennis/ballspeed.py",
                       "tennis/events.py", "./toss.csv", "./checkpoints.csv"),
     "slowmo": ("slowmo.py",),

@@ -617,7 +617,7 @@ def build(info, args) -> Path:
     serves.sort(key=lambda r: r["n"])
     # Ball speed keeps the verdict `ballspeed.py` saved with it when there is
     # one, because that script can be handed a scale measured some other way.
-    flag = ballmod.scale_flag(float(np.median(torsos)), px_per_m) if torsos else ""
+    flag = ballmod.scale_verdict(tp, float(np.median(torsos)), px_per_m) if torsos else ""
     if flag:
         suspect["toss"] = suspect["drop_speed"] = flag
         if not ball_says:
@@ -629,7 +629,7 @@ def build(info, args) -> Path:
     suspect = {k: w for k, w in suspect.items()
                if any(s.get(k) is not None for s in serves)}
     for k, w in suspect.items():
-        print(f"  ! {k} is not believable here: {w}")
+        print(f"  ! {k} is {ballmod.how_sure(w)} here: {w}")
     _write_summary(info, out_dir, serves, suspect,
                    pose.ROI_PAD if pose.current(
                        ROOT / "cache" / info.stem / "pose.npz", info.angle)
@@ -1058,10 +1058,13 @@ def _write_html(info, out_dir: Path, serves: list[dict],
         labels = {k: lab for k, lab, _ in SUMMARY_METRICS}
         lines = "".join(f"<p>{html.escape(labels[k])}: {html.escape(w)}</p>"
                         for k, w in suspect.items())
-        banner += (f'<div class="setaside"><strong>Some numbers here are not '
-                   f'believable.</strong>{lines}<p>Everything in m or km/h '
-                   f'comes from one scale measured off the toss. Angles, '
-                   f'torso lengths and timings do not use it.</p></div>')
+        rough = all(ballmod.FROM_HEIGHT == w for w in suspect.values())
+        banner += (f'<div class="setaside"><strong>Some numbers here are '
+                   f'{"approximate" if rough else "not believable"}.</strong>'
+                   f'{lines}<p>Everything in m or km/h comes from one scale, '
+                   + ('here your own height because the toss gave none: good '
+                      'to about 8%. ' if rough else 'measured off the toss. ')
+                   + 'Angles, torso lengths and timings do not use it.</p></div>')
 
     # The set-aside banner is the one thing above the fold in BOTH views: it
     # says the numbers on the page do not count, which is as true of a single

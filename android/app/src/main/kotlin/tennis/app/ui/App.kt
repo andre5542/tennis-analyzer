@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +58,7 @@ import tennis.app.capture.CaptureScreen
 import tennis.app.pipeline.Jobs
 import tennis.app.store.Session
 import tennis.app.store.Setup
+import tennis.engine.pose.Stature
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,9 +100,9 @@ fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit)
             BackHandler { filming = null }
             SetupScreen(null, behind = false, onCancel = { filming = null }) { filming = it.setup.angle }
         }
-        filming != null -> CaptureScreen(Setup(filming!!, prefs(context).getBoolean(RIGHT_HANDED, true)), onBack = { filming = "" }) { uri, startedAt ->
+        filming != null -> CaptureScreen(remembered(context, filming!!), onBack = { filming = "" }) { uri, startedAt ->
             Jobs.start(context, Jobs.Request(uri, context.getString(R.string.filmed_here), startedAt, stamp(startedAt),
-                Setup(filming!!, prefs(context).getBoolean(RIGHT_HANDED, true))))
+                remembered(context, filming!!)))
             filming = null
             open = null
             onTaken(true)
@@ -219,6 +223,13 @@ private fun SessionCard(s: Session, onClick: () -> Unit) = Card(Modifier.fillMax
 }
 
 private const val RIGHT_HANDED = "right_handed"
+private const val HEIGHT = "height"
+
+/** What the last setup screen was told, for a session filmed at [angle]. */
+private fun remembered(context: Context, angle: String) = prefs(context).let {
+    Setup(angle, it.getBoolean(RIGHT_HANDED, true), Stature.parse(it.getString(HEIGHT, "")!!))
+}
+
 private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
 
 /** The day and time in a session's folder name, on this phone's clock. */
@@ -256,6 +267,7 @@ private fun SetupScreen(uri: Uri?, behind: Boolean, onCancel: () -> Unit, onStar
     // The hand rarely changes, so it is remembered. The angle is asked every time: a wrong one
     // makes every number wrong without looking it.
     var right by rememberSaveable { mutableStateOf(prefs.getBoolean(RIGHT_HANDED, true)) }
+    var height by rememberSaveable { mutableStateOf(prefs.getString(HEIGHT, "")!!) }
     var angle by rememberSaveable { mutableStateOf<String?>(null) }
     Page("New session", onBack = onCancel) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,11 +284,17 @@ private fun SetupScreen(uri: Uri?, behind: Boolean, onCancel: () -> Unit, onStar
             Choice("Right", null, right) { right = true }
             Choice("Left", null, !right) { right = false }
             Spacer(Modifier.height(8.dp))
+            Text("How tall is the player?", style = MaterialTheme.typography.titleMedium)
+            val wrong = height.isNotBlank() && Stature.parse(height) == null
+            OutlinedTextField(height, { height = it }, Modifier.fillMaxWidth(), singleLine = true, isError = wrong,
+                label = { Text("Height in cm, if you like") },
+                supportingText = { Text(if (wrong) "Between 100 and 230 cm, or leave it empty." else "It checks the size of a metre taken from your toss. It stays on this phone.") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             val a = angle
             val i = info
-            Button(enabled = a != null && (i != null || uri == null), modifier = Modifier.fillMaxWidth(), onClick = {
-                prefs.edit().putBoolean(RIGHT_HANDED, right).apply()
-                onStart(Jobs.Request(uri ?: Uri.EMPTY, i?.name.orEmpty(), i?.recordedAt ?: 0, stamp(i?.recordedAt ?: 0), Setup(a!!, right)))
+            Button(enabled = a != null && !wrong && (i != null || uri == null), modifier = Modifier.fillMaxWidth(), onClick = {
+                prefs.edit().putBoolean(RIGHT_HANDED, right).putString(HEIGHT, height.trim()).apply()
+                onStart(Jobs.Request(uri ?: Uri.EMPTY, i?.name.orEmpty(), i?.recordedAt ?: 0, stamp(i?.recordedAt ?: 0), Setup(a!!, right, Stature.parse(height))))
             }) { Text(if (uri == null) "Open the camera" else "Find my serves") }
             if (behind) Text("It starts when the video before it is done.", style = MaterialTheme.typography.bodySmall)
             if (a == null) Text("Choose where the camera ${if (uri == null) "stands" else "was"} first.", style = MaterialTheme.typography.bodySmall)
