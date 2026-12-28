@@ -54,6 +54,18 @@ def run(label: str, args: list[str], skip_if: Path | None = None,
     return True
 
 
+def forget_height(out: Path) -> None:
+    """Drop the height from this session and from the next ones. What was
+    measured with it goes too: with no toss scale either, ballspeed.py stops
+    before it would replace its file, and the front page would go on quoting
+    metres nobody vouches for."""
+    stature.write(ROOT / "data", None)
+    if stature.read(out) is not None:
+        for made in ("toss.csv", "ballspeed.csv"):
+            (out / made).unlink(missing_ok=True)
+        stature.write(out, None)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("video", type=Path)
@@ -99,7 +111,9 @@ def main() -> int:
 
     # The session's own file is the one every stage reads. The one in data/ only
     # fills in sessions that have none yet.
-    if forget or height:
+    if forget:
+        forget_height(out)
+    elif height:
         stature.write(ROOT / "data", height)
         stature.write(out, height)
     elif stature.read(out) is None:
@@ -136,7 +150,7 @@ def main() -> int:
     # Toss before metrics, because metrics.py divides its racket head speed by
     # the `px_per_m` toss.csv carries.
     run("toss     ball tracking", ["toss.py", v] + rej + hand,
-        out / "toss.csv", args.force or forget)
+        out / "toss.csv", args.force)
     # These read the cache and are cheap, so always refresh them — they are
     # the stages whose thresholds change most often.
     run("metrics  mechanics summary", ["metrics.py", v] + rej + hand)
@@ -145,7 +159,7 @@ def main() -> int:
     # and its image motion is not its speed.
     if info.angle == "side":
         run("ball     outgoing speed", ["ballspeed.py", v] + hand,
-            out / "ballspeed.csv", args.force or forget)
+            out / "ballspeed.csv", args.force)
     if args.slowmo:
         run("slowmo   clips", ["slowmo.py", v, "--limit", str(args.slowmo),
                                "--crop"], out / "slowmo", args.force)

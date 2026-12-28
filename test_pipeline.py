@@ -2150,6 +2150,20 @@ def test_a_height_is_typed_in_any_usual_way() -> None:
         stature.write(tmp, None)
         check("and it can be forgotten", stature.read(tmp) is None)
 
+        import analyse
+        root, analyse.ROOT = analyse.ROOT, Path(tmp)
+        try:
+            out = Path(tmp) / "output" / "side_x"
+            stature.write(out, 1.78)
+            stature.write(Path(tmp) / "data", 1.78)
+            (out / "ballspeed.csv").write_text("serve,speed_kmh\n1,74.5\n")
+            analyse.forget_height(out)
+        finally:
+            analyse.ROOT = root
+        check("and the speeds it gave go with it",
+              stature.read(out) is None and stature.read(Path(tmp) / "data") is None
+              and not (out / "ballspeed.csv").exists())
+
 
 def test_the_height_checks_the_toss_and_stands_in_for_it() -> None:
     from tennis import ball, stature
