@@ -5,5 +5,7 @@
     <string name="ready_title">Your serves are ready</string>
     <string name="ready_text">Tap to see them.</string>
     <string name="failed_title">No result from this video</string>
+    <string name="paused_title">Analysis paused</string>
+    <string name="paused_text">The phone stopped it. Open the app and it goes on from there.</string>
     <string name="filmed_here">Filmed with this app</string>
 </resources>

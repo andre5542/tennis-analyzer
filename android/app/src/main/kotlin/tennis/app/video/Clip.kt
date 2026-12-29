@@ -10,6 +10,9 @@ import android.net.Uri
 import tennis.engine.video.FrameIndex
 import tennis.engine.video.YuvFrame
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * One video file: what it is, and its frames by number.
@@ -24,6 +27,8 @@ class Clip(private val context: Context, private val uri: Uri) {
     val rotation: Int
     val index: FrameIndex
     val hasAudio: Boolean
+    /** Says which video this is, whatever it is called: when each picture is shown and how many bytes it takes. */
+    val fingerprint: String
     val fps: Double get() = index.fps
     val frameCount: Int get() = index.count
     val durationS: Double get() = if (fps > 0) frameCount / fps else 0.0
@@ -49,11 +54,16 @@ class Clip(private val context: Context, private val uri: Uri) {
             // Reads the container's sample table, not the pictures: a second or so for 10 minutes.
             ex.selectTrack(videoTrack)
             val pts = ArrayList<Long>()
+            val sha = MessageDigest.getInstance("SHA-256")
+            val picture = ByteBuffer.allocate(2 * Long.SIZE_BYTES)
             while (ex.sampleTime >= 0) {
                 pts.add(ex.sampleTime)
+                picture.clear()
+                sha.update(picture.putLong(ex.sampleTime).putLong(ex.sampleSize).array())
                 if (!ex.advance()) break
             }
             index = FrameIndex(pts.toLongArray())
+            fingerprint = "${width}x$height " + sha.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
             if (index.count < 2) throw IOException("This video has no frames that can be read.")
         } finally {
             ex.release()

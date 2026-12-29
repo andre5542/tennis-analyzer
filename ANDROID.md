@@ -37,6 +37,26 @@ Each metric knows which camera angles it means anything at (`Metrics.LABELS`),
 and history only compares sessions filmed from the same angle and read by the
 same version. A change is one bigger than both medians' margins of error.
 
+## When the phone stops it
+
+A long analysis can be stopped at any moment: memory runs short, the battery dies,
+the system's daily allowance is used up. What is slow to read is therefore kept
+as it goes, in `files/work/`: the pose of each serve (or of each 900 frames, while
+a silent clip is searched for serves) and the ball seen on each toss
+(`SavedWork.kt`). The videos asked for are there too, in `queue.json`.
+
+The analysis goes on when the system starts the service again, or else when the app
+is next opened, and loses the serve it was in at most. Sound, checkpoints, numbers
+and pictures are quick and are made again from the start. Two things make the result
+the same as without a stop: only raw readings are kept, never anything worked out
+from them, and the pose tracker starts afresh for each piece, because it carries
+what it saw from one window into the next.
+
+A saved piece is used only if it arrived whole and was made from this very video
+(when each picture is shown and how many bytes it takes), angle, hand and build of
+the app. Any other is read again. After three starts in a row without one finished
+piece the app says so and stops trying. Pressing Stop throws the work away.
+
 ## Checked against the desktop
 
 The rule is that the port reproduces the desktop's numbers on the same input.
@@ -49,7 +69,10 @@ The rule is that the port reproduces the desktop's numbers on the same input.
 - **On an emulator.** The `android emulator` workflow analyses clips made from
   public stock footage in the app and with Python, and compares them
   (`pose_parity.py`, `clip_parity.py`). It costs 20 to 35 minutes, so it starts
-  only when a pull request gets the label `emulator`.
+  only when a pull request gets the label `emulator`. The same run stops an
+  analysis for real, killed from inside, killed from outside and force-stopped,
+  damages what it saved, and wants the session byte for byte as one left alone
+  (`emulator_interrupt.sh`).
 
 Two differences are deliberate. The port has no racket detector, so it has no
 racket-head metrics and finds the drop from elbow flexion. And it measures the
@@ -60,7 +83,6 @@ real torso, where the desktop's unit is smaller (see `CLAUDE.md`):
 
 - Tried on an emulator only for speed and accuracy, not timed on a real phone.
   The GPU delegate cannot run there.
-- An analysis the system stops has to be started again.
 - At 25 or 30 fps contact falls between two pictures, and the arm opens by about
   30 degrees from one to the next there. No second reading fixes that. Film at 60.
 - No coaching text. If it ever comes, it should send one serve's frames with the

@@ -9,7 +9,14 @@ import java.io.File
 import kotlin.math.abs
 
 /** What the player said about a clip before it was analysed. */
-data class Setup(val angle: String, val rightHanded: Boolean)
+data class Setup(val angle: String, val rightHanded: Boolean) {
+    /** Everything in here, for a session and for the queue of videos to analyse (`Jobs`), which has to survive the app. */
+    fun into(o: JSONObject): JSONObject = o.put("angle", angle).put("right_handed", rightHanded)
+
+    companion object {
+        fun from(o: JSONObject) = Setup(o.getString("angle"), o.getBoolean("right_handed"))
+    }
+}
 
 /** One accepted serve. Points are in the crop's own pixels: `points[frame]` is 33 x (x, y), NaN unseen. */
 class Serve(
@@ -61,9 +68,7 @@ class Session(
             rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) }, warnings, stance, out, margins)
     }
 
-    fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("title", title).put("recorded_at", recordedAt)
-        .put("angle", setup.angle).put("right_handed", setup.rightHanded)
+    fun toJson(): JSONObject = setup.into(JSONObject().put("id", id).put("title", title).put("recorded_at", recordedAt))
         .put("fps", fps).put("width", width).put("height", height).put("frames", frameCount)
         .put("algo_version", algoVersion).put("found_by", foundBy)
         .put("warnings", JSONArray(warnings))
@@ -96,7 +101,7 @@ class Session(
 
         private fun session(o: JSONObject, margins: Map<String, Double>) = Session(
             id = o.getString("id"), title = o.getString("title"), recordedAt = o.getLong("recorded_at"),
-            setup = Setup(o.getString("angle"), o.getBoolean("right_handed")),
+            setup = Setup.from(o),
             fps = o.getDouble("fps"), width = o.getInt("width"), height = o.getInt("height"),
             frameCount = o.getInt("frames"), algoVersion = o.getInt("algo_version"), foundBy = o.getString("found_by"),
             serves = o.getJSONArray("serves").objects().map { s ->

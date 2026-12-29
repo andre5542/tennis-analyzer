@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import tennis.app.pipeline.AnalyseService
 import tennis.app.pipeline.Jobs
 import tennis.app.store.Setup
 import java.io.File
@@ -34,6 +35,9 @@ class QueueTest : ByTouch() {
         waitFor("side.mp4")
         waitFor("Next: rear.mp4, from behind")
         shoot("f-waiting")
+        // Both are on disk by now, as they were asked for: the phone may stop the app at any moment.
+        fun said(r: Jobs.Request) = listOf(r.uri, r.title, r.recordedAt, r.stamp, r.setup)
+        assertEquals(listOf(request(side, "side"), request(rear, "rear")).map(::said), Jobs.left(target).map(::said))
         SystemClock.sleep(3000)
         assertEquals("side.mp4", (Jobs.state as Jobs.State.Running).title)
 
@@ -42,9 +46,66 @@ class QueueTest : ByTouch() {
         while (Jobs.state !is Jobs.State.Failed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
         // The stopped one leaves nothing behind; the second was tried, and says it was no video.
         assertEquals("rear.mp4", (Jobs.state as Jobs.State.Failed).title)
-        assertTrue(Jobs.waiting.isEmpty() && Jobs.failed.isEmpty())
+        assertTrue(Jobs.waiting.isEmpty() && Jobs.failed.isEmpty() && Jobs.left(target).isEmpty())
         tap("OK")
         assertTrue(Jobs.state is Jobs.State.Idle)
+    }
+
+    /** The system wants it stopped, its day's worth being used up: everything waits for the player to come back. */
+    @Test
+    fun aPausedQueueGoesOnWhenTheAppIsOpened() {
+        assumeTrue(inst.context.assets.list("")?.contains(CLIP) == true)
+        val side = File(target.cacheDir, "side.mp4")
+        inst.context.assets.open(CLIP).use { i -> side.outputStream().use { i.copyTo(it) } }
+        Jobs.hold = true
+        open()
+        waitFor("Film a session")
+        inst.runOnMainSync {
+            for (n in listOf("one.mp4", "two.mp4")) Jobs.start(target, Jobs.Request(Uri.fromFile(side), n, 0, "20300101_0000", Setup("side", true)))
+        }
+        waitFor("Next: two.mp4")
+        inst.runOnMainSync { Jobs.pause = true; Jobs.cancel() }         // what the service's onTimeout does
+        until { Jobs.state is Jobs.State.Idle }
+        assertEquals(listOf("one.mp4", "two.mp4"), Jobs.left(target).map { it.title })
+
+        open()
+        until { (Jobs.state as? Jobs.State.Running)?.title == "one.mp4" }
+        waitFor("Next: two.mp4")
+        tap("Remove")
+        assertEquals(listOf("one.mp4"), Jobs.left(target).map { it.title })
+        tap("Stop")
+        until { Jobs.state is Jobs.State.Idle }
+        assertTrue(Jobs.left(target).isEmpty())
+    }
+
+    /** What cannot be gone on with says so once, and is not tried again each time the app is opened. */
+    @Test
+    fun whatCannotGoOnSaysSo() {
+        fun left(title: String, tries: Int) {
+            // As the queue looks after the app was stopped.
+            val r = Jobs.Request(Uri.fromFile(File(target.cacheDir, "gone.mp4")), title, 0, "20300101_0000", Setup("side", true), "side_20300101_0009", tries)
+            File(Jobs.work(target).apply { mkdirs() }, "queue.json").writeText(org.json.JSONArray(listOf(r.toJson())).toString())
+            open()
+            until { (Jobs.state as? Jobs.State.Failed)?.title == title }
+        }
+        left("Brings the app down.mp4", AnalyseService.MAX_TRIES)
+        waitFor("The phone stopped this analysis 3 times at the same place")
+        shoot("g-gave-up")
+        assertTrue(Jobs.left(target).isEmpty())
+        tap("OK")
+        left("Was only lent.mp4", 1)
+        waitFor("The phone stopped this analysis, and the video can no longer be opened")
+        shoot("h-video-gone")
+        assertTrue(Jobs.left(target).isEmpty())
+        tap("OK")
+        assertTrue(Jobs.state is Jobs.State.Idle)
+    }
+
+    private fun open() = target.startActivity(Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+
+    private fun until(seconds: Int = 30, what: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1000
+        while (!what()) { assertTrue("still ${Jobs.state}", SystemClock.elapsedRealtime() < end); SystemClock.sleep(200) }
     }
 
     private companion object { const val CLIP = "clip.mp4" }

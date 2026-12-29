@@ -6,13 +6,22 @@ import tennis.engine.crop.CropBox
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.MotionRoi
 import tennis.engine.pose.PoseTrack
+import tennis.engine.session.SavedWork
+import java.util.Locale
 
 /**
  * Port of `pose.analyse_windows` and `analyse_clip`: find where the player is from what moved in
  * a small picture, then run pose at full resolution inside that box.
+ *
+ * The work is done in pieces, each kept in [work] when it is complete, so that an analysis the
+ * phone stops can go on from the last one.
  */
-class PosePass(private val clip: Clip, private val runner: PoseRunner) {
+class PosePass(private val clip: Clip, private val work: SavedWork?, private val open: () -> PoseRunner) : AutoCloseable {
+    private var runner: PoseRunner? = null
     private var windows = 0
+    /** The windows of a piece read before, while it is being given back. */
+    private var before: Iterator<PoseTrack>? = null
+    private val read = ArrayList<PoseTrack>()
     private var box = CropBox(0, 0, 0, 0)
 
     // Where the time goes, for the log: ANDROID.md still wants it from a phone.
@@ -30,6 +39,28 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
     }
 
     /**
+     * One piece of the clip's pose, a serve for example: [body] asks for its windows, and gets them
+     * from [work] if a stopped analysis had finished this piece.
+     *
+     * The tracker starts afresh for each. What it saw last goes with it from one window into the
+     * next, so a serve read right after a stop would come out a little different from the same serve
+     * read after the one before it.
+     */
+    fun <T> piece(name: String, body: () -> T): T {
+        work?.tracks(name)?.let { had ->
+            before = had.iterator()
+            return try { body() } finally { before = null }
+        }
+        runner?.close()
+        runner = null
+        windows = 0
+        read.clear()
+        return body().also { work?.save(name, read) }
+    }
+
+    override fun close() { runner?.close(); runner = null }
+
+    /**
      * Pose over one window; null when nothing could be decoded there. [again] is for another reading
      * of the serve just read: the player is where they were, so the last box does, and the small
      * pictures are not made twice.
@@ -38,6 +69,12 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
         val first = start.coerceAtLeast(0)
         val n = minOf(count, clip.frameCount - first)
         if (n <= 0) return null
+        before?.let { had ->
+            val t = had.next()
+            check(t.startFrame == first && t.nFrames == n) { "saved frames ${t.startFrame}+${t.nFrames}, wanted $first+$n" }
+            repeat(if (again) n else 2 * n) { tick() }
+            return t
+        }
 
         val began = System.nanoTime()
         if (!again) {
@@ -59,6 +96,7 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
         val bitmap = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
         // Timestamps have to rise over the runner's whole life, and windows can overlap.
         val base = windows++ * 1_000_000L
+        val runner = this.runner ?: open().also { this.runner = it }
         clip.decode(first, n) { frame, f ->
             val t0 = System.nanoTime()
             f.argb(box.x0, box.y0, box.width, box.height, pixels)
@@ -80,13 +118,20 @@ class PosePass(private val clip: Clip, private val runner: PoseRunner) {
         }
         bitmap.recycle()
         totalNs += System.nanoTime() - began
-        return PoseTrack(serveIndex, first, clip.fps, xy, vis)
+        return PoseTrack(serveIndex, first, clip.fps, xy, vis).also(read::add)
     }
 
     /** One track over the whole clip, a box per chunk, for footage with no sound to find serves by. */
     fun wholeClip(chunk: Int = 90, tick: () -> Unit = {}): PoseTrack {
-        val parts = (0 until clip.frameCount step chunk).mapNotNull { window(0, it, chunk, tick = tick) }
+        val parts = (0 until clip.frameCount step chunk).chunked(CHUNKS).flatMapIndexed { i, starts ->
+            piece("clip-%04d".format(Locale.ROOT, i)) { starts.mapNotNull { window(0, it, chunk, tick = tick) } }
+        }
         return PoseTrack(0, 0, clip.fps, parts.flatMap { it.xy.asList() }.toTypedArray(),
             parts.flatMap { it.visibility.asList() }.toTypedArray())
+    }
+
+    private companion object {
+        /** Chunks of a silent clip in one piece: a minute or so of a phone's work to lose at most. */
+        const val CHUNKS = 10
     }
 }
