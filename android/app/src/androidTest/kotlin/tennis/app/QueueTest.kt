@@ -26,7 +26,7 @@ class QueueTest : ByTouch() {
         val side = File(target.cacheDir, "side.mp4")
         inst.context.assets.open(CLIP).use { i -> side.outputStream().use { i.copyTo(it) } }
         val rear = File(target.cacheDir, "rear.mp4").apply { writeText("not a video") }
-        fun request(f: File, angle: String) = Jobs.Request(Uri.fromFile(f), f.name, 0, "20300101_0000", Setup(angle, true))
+        fun request(f: File, angle: String) = Jobs.Request(Uri.fromFile(f), f.name, 0, "20300101_0000", Setup(angle, true, 1.83.takeIf { angle == "side" }))
 
         target.startActivity(Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         waitFor("Film a session")

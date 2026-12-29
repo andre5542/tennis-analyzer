@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -42,7 +43,9 @@ class InterruptedTest {
         only("begin")
         File(target.filesDir, "sessions").deleteRecursively()
         Jobs.work(target).deleteRecursively()
+        // With a height that overrules the toss, so losing it over a stop would change the metres.
         val setup = alone.load(ID)!!.setup
+        assertNotNull(setup.heightM)
 
         // The first serve of another video, for the script to put among this one's. It has the same
         // serves at the same moments under more sky, so only its key tells them apart.
@@ -70,7 +73,10 @@ class InterruptedTest {
     @Test
     fun sameAsLeftAlone() {
         only("same")
-        same(ID, Jobs.store(target), Jobs.store(target).list().single().id)
+        val s = Jobs.store(target).list().single()
+        assertEquals(alone.load(ID)!!.setup, s.setup)
+        assertTrue("the height did not give the metres", s.roughMetres)
+        same(ID, Jobs.store(target), s.id)
         assertEquals("left behind", emptyList<String>(), files(Jobs.work(target)))
     }
 
