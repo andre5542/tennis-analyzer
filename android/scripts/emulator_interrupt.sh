@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stops an analysis for real, four ways, and checks that it still ends the same as one left alone.
+# Stops an analysis for real, three ways, and checks that it still ends the same as one left alone.
 # Runs after emulator_pose.sh, on the same emulator: it compares with a session that left there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -67,3 +67,6 @@ adb logcat -d -s Analysis:I | grep -q ", 2 of no use" || { say "the damaged and 
 say "and it is the same session as the one left alone"
 adb shell am instrument -w -e part same -e class $app.InterruptedTest $app.test/androidx.test.runner.AndroidJUnitRunner | tee ../out/interrupt.txt
 grep -q "^OK (" ../out/interrupt.txt
+# A test that was skipped is "OK" too.
+adb logcat -d -s InterruptedTest:I | tee ../out/same.txt
+[ "$(grep -c "files the same" ../out/same.txt)" = 2 ]

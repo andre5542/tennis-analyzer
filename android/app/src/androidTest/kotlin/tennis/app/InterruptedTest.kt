@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertArrayEquals
@@ -69,18 +70,41 @@ class InterruptedTest {
     @Test
     fun sameAsLeftAlone() {
         only("same")
-        val store = Jobs.store(target)
-        val s = store.list().single()
-        val a = alone.dir(ID)
-        val b = store.dir(s.id)
-        fun files(d: File) = d.walk().filter { it.isFile }.map { it.relativeTo(d).path }.sorted().toList()
+        same(ID, Jobs.store(target), Jobs.store(target).list().single().id)
+        assertEquals("left behind", emptyList<String>(), files(Jobs.work(target)))
+    }
+
+    /** With no sound the serves are found from pose first. This clip has a rejected serve too, and one read three times. */
+    @Test
+    fun aSilentClipToo() {
+        only("same")
+        val store = SessionStore(File(target.cacheDir, "silent"))
+        val keep = File(target.cacheDir, "silent-work").apply { deleteRecursively() }
+        val setup = alone.load("rear")!!.setup
+        var pieces = 0
+        fun run(until: Int) = Analysis(target, store, keep) { pieces++ }.also {
+            it.run(video("rear.mp4"), "rear", "rear.mp4", 0, setup, cancelled = { pieces >= until })
+        }
+        // Stopped once the search is over and one serve is read, and again two pieces later.
+        for (until in listOf(2, 4)) try { run(until); throw AssertionError("was not stopped") } catch (_: Analysis.Cancelled) { }
+        assertEquals(4, files(keep).size)
+        assertTrue(run(Int.MAX_VALUE).resumed)
+        same("rear", store, "rear")
+    }
+
+    private fun files(d: File) = d.walk().filter { it.isFile }.map { it.relativeTo(d).path }.sorted().toList()
+
+    /** Byte for byte, but for the session's own name. */
+    private fun same(id: String, store: SessionStore, other: String) {
+        val a = alone.dir(id)
+        val b = store.dir(other)
         assertEquals(files(a), files(b))
+        assertTrue("${files(a)}", files(a).size > 20)
         for (f in files(a)) {
             if (f.endsWith(".jpg")) assertArrayEquals(f, File(a, f).readBytes(), File(b, f).readBytes())
-            else assertEquals(f, File(a, f).readText(), File(b, f).readText().replace(s.id, ID))
+            else assertEquals(f, File(a, f).readText(), File(b, f).readText().replace(other, id))
         }
-        assertTrue("${files(a)}", files(a).size > 20)
-        assertEquals("left behind", emptyList<String>(), files(Jobs.work(target)))
+        Log.i("InterruptedTest", "$id: ${files(a).size} files the same")
     }
 
     private companion object { const val ID = "side_session" }

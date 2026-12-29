@@ -71,8 +71,8 @@ The rule is that the port reproduces the desktop's numbers on the same input.
   (`pose_parity.py`, `clip_parity.py`). It costs 20 to 35 minutes, so it starts
   only when a pull request gets the label `emulator`. The same run stops an
   analysis for real, killed from inside, killed from outside and force-stopped,
-  damages what it saved, and wants the session byte for byte as one left alone
-  (`emulator_interrupt.sh`).
+  damages what it saved, and wants the same session, byte for byte, as when it is
+  left alone (`emulator_interrupt.sh`).
 
 Two differences are deliberate. The port has no racket detector, so it has no
 racket-head metrics and finds the drop from elbow flexion. And it measures the

@@ -87,6 +87,10 @@ Pose
   one bigger than the two medians' margins (`stats.moved`), never a raw
   difference: with nothing changed, the older half-the-spread rule still called
   a change on two metrics in five at 5 serves and one in five at 10.
+- The phone starts the tracker afresh for each serve (`PosePass.piece`), so that
+  an analysis it stopped ends as it would have. What that saves is raw readings
+  only (`SavedWork`): never save anything worked out from them. A new field in the
+  app's `Setup` goes through `into` and `from`, or a stopped analysis loses it.
 - The box pose works in has to hold the whole reach. `pose.ROI_PAD` was 1.35,
   which cut the hand off at contact, and the model guessed the arm 12 degrees
   too straight without a word. Look at the skeleton on the picture before
