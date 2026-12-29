@@ -374,6 +374,15 @@ The reasons and measurements behind these are in `FILMING.md`.
   only then), `toss.csv`, `ballspeed.csv`, `serve_metrics.csv` and
   `summary.json`. The report and the front page show it, and no comparison
   between sessions uses it.
+- **Your height is a second ruler, if you give it.** `analyse.py VIDEO --height 1.78`
+  (or `178`) keeps it for that session and the ones after, on your machine only;
+  `--height none` forgets it. The length of your body in the picture then says
+  what a metre is, whatever the toss did (`tennis/stature.py`). When the toss
+  disagrees by more than a fifth, or left the picture, the metres and km/h come
+  from your height instead and are marked `approximate`: good to about 8%, and
+  not compared between sessions. Without a height the toss is checked against
+  the torso of any adult, which lets a speed that reads 30% too high through
+  about half the time. Your whole body, feet included, has to be in the picture.
 - **Toss tracking needs sky behind the toss, not trees.** Motion differencing
   works because above the fence line the ball is the only thing moving. Wind
   in foliage breaks that assumption outright, the fit locking onto leaves. Frame

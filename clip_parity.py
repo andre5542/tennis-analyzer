@@ -8,6 +8,7 @@ this runs the desktop over the same clip and compares, stage by stage:
 
 - the serves found (the set must match);
 - the frame of each checkpoint (same frame, or one off);
+- the scale by the player's height, when the session has one;
 - every metric, per serve, against what the desktop itself reads when only the
   tracker's starting frame moves, plus a small tolerance.
 
@@ -20,6 +21,7 @@ no racket tracker.
 from __future__ import annotations
 
 import argparse
+import csv
 import dataclasses
 import json
 import sys
@@ -29,7 +31,7 @@ from pathlib import Path
 import numpy as np
 
 import metrics
-from tennis import audio, ball, events, motion, pose, segment, videoio
+from tennis import audio, ball, events, motion, pose, segment, stature, videoio
 
 ROOT = Path(__file__).parent
 BEFORE_S, AFTER_S = 2.5, 1.0          # Analysis.kt
@@ -40,6 +42,7 @@ FRAME_TOL = {"racket_drop": 6}
 UNIT_TOL = {"deg": 6.0, "torso": 0.06, "m": 0.03}
 TOSS_UNITS = {"toss_height": "m", "toss_forward": "torso"}
 TORSO_BAND = ball.PLAUSIBLE_TORSO_M
+SCALE_TOL = 0.04                      # of the px/m by the player's height
 CONTACT_TOL = 2                       # further apart, they are different serves
 
 
@@ -62,8 +65,10 @@ def _values(tr, ev, right_handed: bool) -> dict[str, float]:
 
 
 def desktop(clip: Path, angle: str, right_handed: bool,
-            phone: list[dict[str, int]]) -> tuple[dict[int, dict], dict]:
-    """Accepted serves by contact frame, and each one's values over every pass."""
+            phone: list[dict[str, int]], height_m: float | None = None
+            ) -> tuple[dict[int, dict], dict, tuple]:
+    """Accepted serves by contact frame, each one's values over every pass, and
+    the scale by the player's height with whether the metres came from it."""
     pose.TRUE_TORSO = True             # what Pose.kt measures; the gates follow
     info = videoio.probe(clip)
     model = pose.model_for(angle)
@@ -116,18 +121,22 @@ def desktop(clip: Path, angle: str, right_handed: bool,
                         seen.setdefault(k, []).append(v)
     # Read at its own contact and at the phone's, like the pose: a frame later
     # the ball has fallen another 10 cm.
-    own = tosses(info, [(k, tr, c) for k, tr, c, _ in ball_at], right_handed)
-    there = tosses(info, [(k, tr, c) for k, tr, _, c in ball_at], right_handed)
+    own, ruler = tosses(info, [(k, tr, c) for k, tr, c, _ in ball_at],
+                        right_handed, height_m)
+    there, _ = tosses(info, [(k, tr, c) for k, tr, _, c in ball_at],
+                      right_handed, height_m)
     for k in own:
         out[k]["values"].update(own[k])
         for reading in (own[k], there[k]):
             for name, v in reading.items():
                 noise[k].setdefault(name, []).append(v)
-    return out, noise
+    return out, noise, ruler
 
 
-def tosses(info, serves: list, right_handed: bool) -> dict[int, dict]:
-    """`toss.py`'s numbers for `serves` (key, pose, contact frame), named as the app names them."""
+def tosses(info, serves: list, right_handed: bool, height_m: float | None
+           ) -> tuple[dict[int, dict], tuple]:
+    """`toss.py`'s numbers for `serves` (key, pose, contact frame), named as the
+    app names them, and (px/m by the height, whether the metres came from it)."""
     # In true torsos, like everything here.
     ball.PLAUSIBLE_TORSO_M = tuple(v / events.LEGACY_TORSO_RATIO
                                    for v in TORSO_BAND)
@@ -151,17 +160,19 @@ def tosses(info, serves: list, right_handed: bool) -> dict[int, dict]:
                           for n, t in found.items()}, k, contact, torso,
                          float(np.nanmean(np.concatenate([sh, hips])[:, 0]))))
             went.append(tr.xy[i, hand, 0] - tr.xy[i - round(0.12 * tr.fps), hand, 0])
-    r = ball.resolve(dets, info.fps, [d[3] for d in dets])
+    body = stature.scale([stature.body_px(tr, c) for _, tr, c in serves], height_m)
+    r = ball.resolve(dets, info.fps, [d[3] for d in dets], body_scale=body)
     ok = [m for m in r.results if not m.rejected]
-    metres = bool(ok) and ball.scale_ok(float(np.median([d[3] for d in dets])),
-                                        float(np.median([m.px_per_m for m in ok])))
+    at = float(np.median([m.px_per_m for m in ok])) if ok else None
+    metres = bool(ok) and (stature.agree(at, body) if body else
+                           ball.scale_ok(float(np.median([d[3] for d in dets])), at))
     net = np.sign(np.nanmedian(went)) if went else 0
-    print("  toss: scale", r.scale, "net", net, ", ".join(
+    print("  toss: scale", r.scale, "by height", body, r.by_height, "net", net, ", ".join(
         f"{m.serve_index} {m.rejected or f'{m.apex_height_m:.2f} m, {m.x_at_contact:.2f}'} "
         f"{r.detectors[m.serve_index]}" for m in r.results))
     return {m.serve_index: {} if m.rejected else
             {**({"toss_height": m.apex_height_m} if metres else {}),
-             "toss_forward": m.x_at_contact * net} for m in r.results}
+             "toss_forward": m.x_at_contact * net} for m in r.results}, (body, r.by_height)
 
 
 def main() -> int:
@@ -174,8 +185,9 @@ def main() -> int:
                          "where the rest is held to the desktop")
     args = ap.parse_args()
     dev = json.loads((args.session / "session.json").read_text())
-    desk, noise = desktop(args.clip, dev["angle"], dev["right_handed"],
-                          [s["frames"] for s in dev["serves"]])
+    desk, noise, (body, by_height) = desktop(
+        args.clip, dev["angle"], dev["right_handed"],
+        [s["frames"] for s in dev["serves"]], dev.get("height_m"))
     units = {k: v[1] for k, v in metrics.LABELS.items()} | TOSS_UNITS
     bad = []
 
@@ -190,6 +202,14 @@ def main() -> int:
     for d in desk:
         if not any(p[0] == d for p in pairs):
             bad.append(f"the desktop has a serve at frame {d} and the phone does not")
+    if body:
+        with (args.session / "toss.csv").open() as fh:
+            row = next(csv.DictReader(fh))
+        theirs, from_height = float(row["height_px_per_m"]), row["scale_from"] == "height"
+        print(f"  px/m by the height: {body:.1f} desktop, {theirs:.1f} phone; "
+              f"used for the metres: {by_height} desktop, {from_height} phone")
+        if abs(theirs / body - 1) > SCALE_TOL or from_height != by_height:
+            bad.append(f"scale by the height {theirs:.1f} against {body:.1f}")
     print(f"{args.clip.name}: {len(phone)} serves on the phone, {len(desk)} on the desktop")
 
     for c, d, s in pairs:

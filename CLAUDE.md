@@ -105,6 +105,9 @@ Pose
   every torso-normalised number, so it is the owner's call. The Kotlin port
   computes the real torso, and `fixtures.py` patches the desktop while it
   generates the events cases.
+- The player's height in pixels is `stature.body_px`, the body added up along its
+  segments. Nose to ankle, which is what `body_height()` tries to be, shrinks as
+  soon as the knees bend.
 - Ask whether a landmark was seen before using it
   (`events.MIN_CONTACT_VISIBILITY`).
 
@@ -132,9 +135,13 @@ The ball
   beat the old motion detector and adds nothing to this one, for 6 s a serve.
 - `toss.csv` contains rejected rows, with the reason in `rejected`. Filter
   before counting.
-- Everything in metres is divided by `px_per_m`, which comes from the toss.
-  Anything derived from it carries `ball.scale_flag` into its file; a warning on
-  the console only is not a warning.
+- Everything in metres is divided by `px_per_m`, which comes from the toss, or
+  from the player's height when they gave one and the toss cannot be believed.
+  Anything derived from it carries `ball.scale_verdict` into its file; a warning
+  on the console only is not a warning.
+- The ball and the body are not at the same distance from the lens. That parts
+  the two rulers by 8% on public footage, up to 14%, and measuring the body more
+  finely does not change it. From behind the ball is the farther one, always.
 
 Files
 - The report's JavaScript lives inside a Python f-string, so a `\n` in JS source

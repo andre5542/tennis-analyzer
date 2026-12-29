@@ -36,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import stature
 from .videoio import VideoInfo, extract_range
 
 MIN_AREA, MAX_AREA = 8, 400
@@ -128,6 +129,53 @@ LEFT_FRAME_NEAR_PX = 40.0
 MIN_RISE_POINTS = 6
 
 
+# What goes in the warning column when the metres come from the player's height.
+# Not a fault: good to about 8%, so not to be compared to the centimetre.
+FROM_HEIGHT = "approximate-scale(from your height)"
+
+
+def how_sure(warning: str, short: bool = False) -> str:
+    """How to call a number that carries `warning`."""
+    if warning == FROM_HEIGHT:
+        return "approximate"
+    return "unreliable" if short else "not believable"
+
+
+def scale_verdict(toss_csv, torso_px: float, px_per_m: float | None) -> str:
+    """The warning for metres divided by `px_per_m`, or "".
+
+    With a height the player's own size decides, as `toss.py` left it in
+    toss.csv; without one, the band every adult's torso falls in.
+    """
+    by_height, body = _height_columns(toss_csv)
+    if by_height:
+        return FROM_HEIGHT
+    if body and px_per_m:
+        return "" if stature.agree(px_per_m, body) else disagreement(px_per_m, body)
+    return scale_flag(torso_px, px_per_m)
+
+
+def disagreement(px_per_m: float, body: float) -> str:
+    return (f"implausible-scale(by the toss you are {body / px_per_m:.2f} "
+            f"times your height)")
+
+
+def _height_columns(path) -> tuple[bool, float | None]:
+    """(metres are from the height, px/m by the height), as toss.csv has them."""
+    import csv
+    from pathlib import Path
+
+    if not Path(path).is_file():
+        return False, None
+    with Path(path).open() as fh:
+        row = next(csv.DictReader(fh), None) or {}
+    try:
+        body = float(row.get("height_px_per_m") or "nan")
+    except ValueError:
+        body = float("nan")
+    return row.get("scale_from") == "height", body if np.isfinite(body) else None
+
+
 def session_scale(clean: list[float], left_frame: list[float]
                   ) -> tuple[float | None, str]:
     """The session's px/m, and where it came from.
@@ -164,6 +212,9 @@ def scale_from_toss_csv(path) -> float | None:
     path = Path(path)
     if not path.exists():
         return None
+    by_height, body = _height_columns(path)
+    if by_height:
+        return body
     clean, rise = [], []
     for r in csv.DictReader(path.open()):
         try:
@@ -685,18 +736,21 @@ def measure(track: BallTrack, serve_index: int, contact_frame: int,
 FILL_SCALE_TOL = 0.35
 
 
-def falls_at(track: BallTrack, contact_frame: int, fps: float,
-             px_per_m: float) -> bool:
-    """Does this track, fitted freely, accelerate at the session's gravity?"""
+def own_scale(track: BallTrack, contact_frame: int, fps: float) -> float | None:
+    """The px/m this one track falls at, fitted freely; None when too short."""
     pre = track.frames <= contact_frame - 1
     f, y = track.frames[pre], track.y[pre]
     if len(f) < MIN_RISE_POINTS:
-        return False
+        return None
     coef, _ = _fit_parabola(f, y, None)
-    if coef is None:
-        return False
-    own = 2 * coef[0] * fps ** 2 / GRAVITY
-    return bool(abs(own / px_per_m - 1) <= FILL_SCALE_TOL)
+    return None if coef is None else float(2 * coef[0] * fps ** 2 / GRAVITY)
+
+
+def falls_at(track: BallTrack, contact_frame: int, fps: float,
+             px_per_m: float) -> bool:
+    """Does this track, fitted freely, accelerate at the session's gravity?"""
+    own = own_scale(track, contact_frame, fps)
+    return own is not None and bool(abs(own / px_per_m - 1) <= FILL_SCALE_TOL)
 
 
 # The two detectors every session's numbers came from, in order of preference.
@@ -710,6 +764,7 @@ class Resolved:
     scale: float | None
     source: str
     notes: list[str]
+    by_height: bool = False      # `scale` is the player's height, not the toss
 
 
 def first_measured(per_detector: list[tuple[str, list[TossMeasurement]]]
@@ -725,7 +780,7 @@ def first_measured(per_detector: list[tuple[str, list[TossMeasurement]]]
 
 
 def resolve(detections: list[tuple], fps: float, torsos: list[float],
-            slowed: float = 1.0) -> Resolved:
+            slowed: float = 1.0, body_scale: float | None = None) -> Resolved:
     """Every serve's toss from every detector's track, at one session scale.
 
     `detections` holds (tracks by detector name, serve, contact, torso,
@@ -741,8 +796,18 @@ def resolve(detections: list[tuple], fps: float, torsos: list[float],
       not a toss.
 
     Neither happens on slowed footage, where gravity gives no scale at all.
+
+    `body_scale` is px/m by the player's height (tennis/stature.py), when they
+    gave one. It then judges every scale in place of the torso, and is the
+    session's scale when the tosses give none it can agree with. Not on slowed
+    footage either: a metre would be right there and a second would not.
     """
     torso_px = float(np.median(torsos)) if torsos else float("nan")
+
+    def believable(scale):
+        return (stature.agree(scale, body_scale) if body_scale
+                else scale_ok(torso_px, scale))
+
     notes: list[str] = []
     names = list(dict.fromkeys(n for d in detections for n in d[0]))
     base = [n for n in INCUMBENTS if n in names]
@@ -775,7 +840,8 @@ def resolve(detections: list[tuple], fps: float, torsos: list[float],
     # pass the torso check before anything is allowed to divide by it. On the
     # public rear sample -- slowed footage -- it read 134 px/m, a 0.78 m torso.
     if scale and not good and torsos:
-        why = scale_warning(torso_px, scale)
+        why = (("" if believable(scale) else disagreement(scale, body_scale))
+               if body_scale else scale_warning(torso_px, scale))
         if why:
             notes.append(f"scale from {source} refused: {why.split(' --')[0]}")
             scale = None
@@ -791,7 +857,7 @@ def resolve(detections: list[tuple], fps: float, torsos: list[float],
     n_base = sum(not m.rejected for m in results)
 
     if fillers and slowed <= 1.2:
-        if len(good) >= 3 and scale_ok(torso_px, scale):
+        if len(good) >= 3 and believable(scale):
             per = [("", results)] + [(n, gated(n, scale)) for n in fillers]
             results, filled = first_measured(per)
             who = {i: n or who[i] for i, n in filled.items()}
@@ -799,7 +865,7 @@ def resolve(detections: list[tuple], fps: float, torsos: list[float],
             for name in fillers:
                 own = clean(fit(name, None))
                 at = float(np.median(own)) if len(own) >= 3 else None
-                if not scale_ok(torso_px, at):
+                if not believable(at):
                     continue
                 got, by = first_measured([(n, gated(n, at)) for n in base + fillers])
                 n_got = sum(not m.rejected for m in got)
@@ -811,10 +877,28 @@ def resolve(detections: list[tuple], fps: float, torsos: list[float],
                 source, rise = f"{len(own)} clean arcs by {name}", []
                 break
 
+    # With no scale of its own a session is measured arc by arc, each at its own.
+    kept = clean(results)
+    now = scale or (float(np.median(kept)) if kept else None)
+    by_height = bool(body_scale and slowed <= 1.2 and not believable(now))
+    if by_height:
+        if now:
+            notes.append(f"toss scale of {now:.0f} px/m refused: "
+                         f"{disagreement(now, body_scale)}")
+        # Only a ball that falls at that scale is measured in it: pinned to a
+        # curve that is not its own, it would come out at the wrong height.
+        results, who = first_measured([
+            (n, [m if m.rejected or stature.agree(
+                    own_scale(d[0][n], d[2], fps), body_scale)
+                 else replace(m, rejected="not-falling-at-session-scale")
+                 for m, d in zip(fit(n, body_scale), detections)])
+            for n in base + fillers])
+        scale, source, rise = body_scale, "your height, good to about 8%", []
+
     # A rise's scale goes into toss.csv only when it became the session's
     # scale, because the readers fall back on those rows
     # (`scale_from_toss_csv`) and must not pick up one refused above.
     for m in results:
         if m.rejected == "left-frame-top" and not (scale and rise):
             m.px_per_m = float("nan")
-    return Resolved(results, who, scale, source, notes)
+    return Resolved(results, who, scale, source, notes, by_height)

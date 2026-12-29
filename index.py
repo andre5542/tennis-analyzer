@@ -22,7 +22,7 @@ import json
 import webbrowser
 from pathlib import Path
 
-from tennis import mdlite, provenance, stats
+from tennis import ball, mdlite, provenance, stats
 
 ROOT = Path(__file__).parent
 
@@ -336,7 +336,7 @@ def build(sessions: list[dict]) -> str:
                 delta = "" if aside else _delta_cell(key, s, prev)
                 if m.get("warning"):
                     delta += (f" <span class='tag warnt' title='"
-                              f"{html.escape(m['warning'])}'>unreliable</span>")
+                              f"{html.escape(m['warning'])}'>{ball.how_sure(m['warning'], short=True)}</span>")
                 cells.append(
                     f"<td><span class='v'>{m['median']:.{dp}f}</span>"
                     f"{delta}{spread}</td>")

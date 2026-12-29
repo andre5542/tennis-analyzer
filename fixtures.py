@@ -941,7 +941,7 @@ def _toss_fixtures() -> dict:
         return ks, np.array([at[k][0] for k in ks]), np.array([at[k][1] for k in ks])
 
     def session(name, fps, n, scale, *, torso_m=0.55, slowed=1.0, motion=None,
-                colour=None, still=None, y_c=(250, 300)):
+                colour=None, still=None, y_c=(250, 300), body_scale=None):
         dets, serves = [], []
         for i in range(n):
             contact = 1000 + 700 * i
@@ -966,10 +966,12 @@ def _toss_fixtures() -> dict:
                                    "x": _arr(t.x), "y": _arr(t.y),
                                    "kept": [int(v) for v in cleaned[k].frames]}
                                for k, t in tracks.items()}})
-        r = ball.resolve(dets, fps, [d[3] for d in dets], slowed)
+        r = ball.resolve(dets, fps, [d[3] for d in dets], slowed, body_scale)
         with tempfile.TemporaryDirectory() as tmp:
-            csv_text = toss._write(Path(tmp), r.results, r.detectors, "flag").read_bytes().decode()
-        return {"name": name, "csv": csv_text, "fps": fps, "slowed": slowed, "serves": serves,
+            csv_text = toss._write(Path(tmp), r.results, r.detectors, "flag", body_scale,
+                                   r.by_height).read_bytes().decode()
+        more = {} if body_scale is None else {"body_scale": body_scale, "by_height": r.by_height}
+        return {"name": name, **more, "csv": csv_text, "fps": fps, "slowed": slowed, "serves": serves,
                 "scale": r.scale, "detectors": {str(k): v for k, v in r.detectors.items()},
                 "results": [{k: (v if isinstance(v, (str, int)) else
                                  None if not np.isfinite(v) else float(v))
@@ -989,10 +991,50 @@ def _toss_fixtures() -> dict:
             session("slowed twice", 30.0, 5, 230.0 / 4, torso_m=2.2, slowed=2.0, motion=good, colour={}, still={}),
             session("two serves only", 60.0, 2, 230.0, motion={"miss": 0.5}, colour={}, still={}),
             session("nothing but junk", 60.0, 4, 230.0, motion={"miss": 1.0, "junk": 20}, colour={"miss": 1.0, "junk": 3}, still={"miss": 1.0, "junk": 12}),
+            # With the player's height. These come last: each draws from `rng`.
+            session("the height agrees", 60.0, 5, 230.0, motion=good, colour={}, still={}, body_scale=250.0),
+            session("the height does not agree", 60.0, 5, 175.0, torso_m=0.68, motion=good, colour={}, still={}, body_scale=230.0),
+            session("no scale but the height", 60.0, 5, 230.0, motion={"rise_only": True, "hidden_above": 180}, colour={"rise_only": True, "hidden_above": 200}, still={"rise_only": True, "hidden_above": 220}, body_scale=230.0),
+            session("one arc, and not at that height", 60.0, 1, 230.0, motion=good, colour={}, still={}, body_scale=300.0),
+            session("the ones that fall at it are kept", 60.0, 6, 222.0, motion={"miss": 0.9, "noise": 5}, colour={"miss": 0.6, "noise": 6}, still={"noise": 4, "miss": 0.5}, body_scale=270.0),
+            session("slowed, with a height", 30.0, 5, 230.0 / 4, torso_m=2.2, slowed=2.0, motion=good, colour={}, still={}, body_scale=230.0),
+            session("a small player's rise", 60.0, 4, 300.0, torso_m=0.4, motion=out, colour=out, y_c=(100, 130), body_scale=310.0),
         ]
     finally:
         ball.PLAUSIBLE_TORSO_M, ball.INCUMBENTS = keep, order
     return {"cases": cases}
+
+
+def _stature_fixtures() -> dict:
+    """The body added up along its segments, over the toss: `stature.body_px`."""
+    from tennis import stature
+
+    rng = np.random.default_rng(11)
+    joints = (7, 8, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30)
+    where = {7: (500, 210), 8: (505, 210), 11: (490, 255), 12: (510, 258), 23: (492, 350),
+             24: (508, 352), 25: (520, 425), 26: (480, 430), 27: (500, 500), 28: (470, 505),
+             29: (492, 512), 30: (462, 515)}
+    cases = []
+    for name, fps, n, contact, unseen in (
+            ("whole", 30.0, 60, 155, ()), ("one leg", 30.0, 60, 155, (25,)),
+            ("cut at the waist", 30.0, 60, 155, (25, 26, 27, 28, 29, 30)),
+            ("opens late", 59.94, 40, 130, ()), ("lost for a while", 30.0, 60, 150, ("gap",))):
+        xy = np.full((n, 33, 2), np.nan, np.float32)
+        vis = np.zeros((n, 33), np.float32)
+        for j in joints:
+            xy[:, j] = np.round(np.array(where[j]) + rng.normal(0, 4, (n, 2)), 1)
+            vis[:, j] = 0.1 if j in unseen else 0.9
+        if "gap" in unseen:
+            xy[5:40] = np.nan
+        tr = pose.PoseTrack(1, 100, fps, xy, vis, (0, 0, 0, 0))
+        v = stature.body_px(tr, contact)
+        cases.append({"name": name, "fps": fps, "start": 100, "contact": contact,
+                      "body_px": v if np.isfinite(v) else None,
+                      "visible": [j for j in joints if j not in unseen],
+                      "xy": {str(j): [[None, None] if not np.isfinite(p[0]) else
+                                      [round(float(p[0]), 1), round(float(p[1]), 1)]
+                                      for p in xy[:, j]] for j in joints}})
+    return {"scale": stature.scale([400.0, 420.0, 410.0], 1.78), "cases": cases}
 
 
 def build_dsp_fixtures(out_dir: Path) -> list[Path]:
@@ -1025,6 +1067,7 @@ def build_dsp_fixtures(out_dir: Path) -> list[Path]:
     written.append(_write(out_dir / "toss" / "cases.json", _toss_fixtures()))
     written.append(_write(out_dir / "pose" / "motion_roi.json",
                           _motion_roi_fixtures()))
+    written.append(_write(out_dir / "pose" / "stature.json", _stature_fixtures()))
     written.append(_write(out_dir / "pose" / "readings.json",
                           _readings_fixtures()))
     return written
