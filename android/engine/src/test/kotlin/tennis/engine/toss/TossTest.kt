@@ -47,6 +47,8 @@ class TossTest {
         for (c in cases) {
             val name = c["name"].asString()
             val fps = c["fps"].asDouble()
+            val more = (c as Json.Obj).map
+            val body = more["body_scale"]?.asDouble()
             val seen = c["serves"].asArray().map { s ->
                 Toss.Seen(s["serve"].asInt(), s["contact"].asInt(), s["torso"].asDouble(), s["midline"].asDouble(),
                     (s["tracks"] as Json.Obj).map.mapValues { (det, t) ->
@@ -55,8 +57,9 @@ class TossTest {
                         }
                     })
             }
-            val r = Toss.resolve(seen, fps, c["slowed"].asDouble())
+            val r = Toss.resolve(seen, fps, c["slowed"].asDouble(), body)
             if (c["scale"] is Json.Null) assertEquals(null, r.scale, name) else assertRelClose(c["scale"].asDouble(), r.scale!!, msg = "$name scale")
+            assertEquals(more["by_height"] == Json.Bool(true), r.byHeight, "$name by height")
             assertEquals(c["csv"].asString(), TossCsv.write(r, "flag"), name)
             c["results"].asArray().zip(r.results).forEach { (want, got) ->
                 val at = "$name, serve ${got.serve}"
@@ -92,5 +95,15 @@ class TossTest {
         assertTrue(Toss.believable(r, seen(127.0)))
         assertFalse(Toss.believable(r, seen(260.0)))
         assertFalse(Toss.believable(Toss.Resolved(emptyList(), emptyMap(), null), seen(127.0)))
+        assertEquals("", TossCsv.flag(r, 0.55, true))
+        assertEquals("implausible-scale(torso 1.13 m)", TossCsv.flag(r, 1.13, false))
+
+        // With a height it is this player's size that decides, whatever a torso usually is.
+        fun known(body: Double, by: Boolean = false) = Toss.Resolved(r.results, emptyMap(), 230.0, body, by)
+        assertTrue(Toss.believable(known(250.0), seen(80.0)))
+        assertFalse(Toss.believable(known(300.0), seen(127.0)))
+        assertEquals("implausible-scale(by the toss you are 1.30 times your height)", TossCsv.flag(known(300.0), 0.55, false))
+        assertTrue(Toss.believable(known(230.0, by = true), seen(127.0)))
+        assertEquals("approximate-scale(from your height)", TossCsv.flag(known(230.0, by = true), 0.55, true))
     }
 }

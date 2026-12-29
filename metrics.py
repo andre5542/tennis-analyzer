@@ -205,10 +205,10 @@ def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
 
 
 def warnings_for(m: dict[str, list[float]], torso_px: float,
-                 px_per_m: float | None) -> dict[str, str]:
+                 px_per_m: float | None, toss_csv="") -> dict[str, str]:
     """Which of this session's metrics should not be believed, and why."""
     key = "racket_head_speed_kmh"
-    why = [w for w in (ball.scale_flag(torso_px, px_per_m),
+    why = [w for w in (ball.scale_verdict(toss_csv, torso_px, px_per_m),
                        racket.head_speed_flag(m.get(key, []))) if w]
     return {key: "; ".join(why)} if why and m.get(key) else {}
 
@@ -304,10 +304,10 @@ def main() -> int:
 
     torso_px = float(np.nanmedian(torsos)) if torsos else float("nan")
     if px_per_m:
-        why = ball.scale_warning(torso_px, px_per_m)
+        why = ball.scale_verdict(toss_path, torso_px, px_per_m)
         if why:
             print(f"  ! {why}\n")
-    warnings = warnings_for(m, torso_px, px_per_m)
+    warnings = warnings_for(m, torso_px, px_per_m, toss_path)
 
     # Shoulder tilt is projected away from behind, so it is withheld there.
     if info.angle == "rear":

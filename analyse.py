@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from tennis import pose, provenance, videoio
+from tennis import pose, provenance, stature, videoio
 
 ROOT = Path(__file__).parent
 # The project venv when there is one (setup.sh makes it), otherwise whatever
@@ -54,6 +54,18 @@ def run(label: str, args: list[str], skip_if: Path | None = None,
     return True
 
 
+def forget_height(out: Path) -> None:
+    """Drop the height from this session and from the next ones. What was
+    measured with it goes too: with no toss scale either, ballspeed.py stops
+    before it would replace its file, and the front page would go on quoting
+    metres nobody vouches for."""
+    stature.write(ROOT / "data", None)
+    if stature.read(out) is not None:
+        for made in ("toss.csv", "ballspeed.csv"):
+            (out / made).unlink(missing_ok=True)
+        stature.write(out, None)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("video", type=Path)
@@ -65,11 +77,20 @@ def main() -> int:
                     help="how many serves to render slow-motion clips for")
     ap.add_argument("--reject", default="")
     ap.add_argument("--left-handed", action="store_true")
+    ap.add_argument("--height", default=None, metavar="1.78",
+                    help="the player's height, in metres or centimetres: a second "
+                         "ruler beside the toss. Kept for this session and for "
+                         "the ones after it; `--height none` forgets it")
     ap.add_argument("--audio-offset", type=int, default=None,
                     help="frames from the audio transient back to contact for "
                          "this session; recorded in output/<stem>/offset.txt "
                          "and reused by every later stage")
     args = ap.parse_args()
+    forget = (args.height or "").lower() == "none"
+    try:
+        height = None if forget or not args.height else stature.parse(args.height)
+    except ValueError as e:
+        ap.error(str(e))
 
     if not args.video.exists():
         print(f"no such video: {args.video}", file=sys.stderr)
@@ -87,6 +108,16 @@ def main() -> int:
         (out / "offset.txt").write_text(f"{args.audio_offset}\n")
         print(f"  audio offset set to {args.audio_offset} frames "
               f"(recorded in {out.name}/offset.txt)")
+
+    # The session's own file is the one every stage reads. The one in data/ only
+    # fills in sessions that have none yet.
+    if forget:
+        forget_height(out)
+    elif height:
+        stature.write(ROOT / "data", height)
+        stature.write(out, height)
+    elif stature.read(out) is None:
+        stature.write(out, stature.read(ROOT / "data"))
 
     print(f"{info.path.name}   {info.width}x{info.height}  {info.fps:g} fps  "
           f"{info.duration/60:.1f} min   angle={info.angle}")
