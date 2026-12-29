@@ -88,6 +88,8 @@ object Jobs {
     private fun queue(context: Context) = File(work(context), "queue.json")
 
     fun start(context: Context, request: Request) {
+        // Anything put off goes first, or this one would be written over it.
+        carryOn(context)
         if (state is State.Running) { waiting.add(request); keep(context); return }
         launch(context, request)
     }

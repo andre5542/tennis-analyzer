@@ -73,6 +73,15 @@ class QueueTest : ByTouch() {
         waitFor("Next: two.mp4")
         tap("Remove")
         assertEquals(listOf("one.mp4"), Jobs.left(target).map { it.title })
+
+        // Paused with the app on screen, and another video asked for: that one goes behind it.
+        inst.runOnMainSync { Jobs.pause = true; Jobs.cancel() }
+        until { Jobs.state is Jobs.State.Idle }
+        inst.runOnMainSync { Jobs.start(target, Jobs.Request(Uri.fromFile(side), "three.mp4", 0, "20300101_0000", Setup("side", true))) }
+        assertEquals("one.mp4", (Jobs.state as Jobs.State.Running).title)
+        assertEquals(listOf("one.mp4", "three.mp4"), Jobs.left(target).map { it.title })
+        waitFor("Next: three.mp4")
+        tap("Remove")
         tap("Stop")
         until { Jobs.state is Jobs.State.Idle }
         assertTrue(Jobs.left(target).isEmpty())
