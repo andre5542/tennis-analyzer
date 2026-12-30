@@ -264,8 +264,6 @@ class AnalyseService : Service() {
 
     /** Null when the system stopped it, and it is to go on later. */
     private fun run(request: Jobs.Request, id: String, store: SessionStore, again: Boolean, saved: () -> Unit): Jobs.State? {
-        val manager = getSystemService(NotificationManager::class.java)
-        var shown = 0L
         if (again) {
             // Stopped in the moment between the last picture and the screens.
             if (store.load(id) != null) return Jobs.State.Done(id)
@@ -277,6 +275,25 @@ class AnalyseService : Service() {
             if (runCatching { contentResolver.openAssetFileDescriptor(request.uri, "r")!!.close() }.isFailure) return Jobs.State.Failed(request.title,
                 "The phone stopped this analysis, and the video can no longer be opened from here. Choose it again and it goes on from where it was.", emptyList())
         }
+        // The phone can also stop only the decoder, which runs outside the app: killed for memory, or
+        // taken for the camera. The app lives on, so it goes on from the last piece by itself.
+        var lost = 0
+        while (true) try {
+            return attempt(request, id, store, lost > 0) { lost = 0; saved() }
+        } catch (e: DecoderLost) {
+            Log.w("AnalyseService", "decoder lost, ${++lost} in a row", e.cause)
+            store.delete(id)
+            if (lost == MAX_TRIES) return Jobs.State.Failed(request.title,
+                "The phone's video decoder stopped $MAX_TRIES times at the same place. Close other apps, then choose the video again: what was done is kept for a week.", emptyList())
+            Thread.sleep(DECODER_BACK_MS)
+        }
+    }
+
+    private class DecoderLost(cause: Exception) : Exception(cause)
+
+    private fun attempt(request: Jobs.Request, id: String, store: SessionStore, retry: Boolean, saved: () -> Unit): Jobs.State? {
+        val manager = getSystemService(NotificationManager::class.java)
+        var shown = 0L
         val analysis = Analysis(this, store, Jobs.work(this), saved)
         return try {
             analysis.run(request.uri, id, request.title, request.recordedAt, request.setup,
@@ -298,12 +315,23 @@ class AnalyseService : Service() {
             store.delete(id)
             analysis.forget()
             Jobs.State.Failed(request.title, e.message!!, e.rejected)
+        } catch (e: IllegalStateException) {
+            // What MediaCodec throws when the decoder behind it is gone, often without a word.
+            throw DecoderLost(e)
+        } catch (e: IOException) {
+            // No decoder to be had is the same thing right after losing one; at first, it is this video.
+            if (retry) throw DecoderLost(e)
+            unreadable(request, id, store, e)
         } catch (e: Throwable) {
-            // Everything a codec, a model or a full disk can throw ends here, as words.
-            Log.e("AnalyseService", "analysis failed", e)
-            store.delete(id)
-            Jobs.State.Failed(request.title, e.message ?: "This video could not be read.", emptyList())
+            // Everything else a model or a full disk can throw ends here, as words.
+            unreadable(request, id, store, e)
         }
+    }
+
+    private fun unreadable(request: Jobs.Request, id: String, store: SessionStore, e: Throwable): Jobs.State {
+        Log.e("AnalyseService", "analysis failed", e)
+        store.delete(id)
+        return Jobs.State.Failed(request.title, e.message?.ifBlank { null } ?: "This video could not be read.", emptyList())
     }
 
     /** The system's daily allowance for this kind of work ran out (Android 15 and later). Opening the app gives a new one. */
@@ -344,6 +372,8 @@ class AnalyseService : Service() {
         internal const val NOTE_READY = 2
         /** Starts in a row with not one piece finished. A piece is one serve, so the phone had time enough. */
         internal const val MAX_TRIES = 3
+        /** The system starts its decoder again within a second or two. */
+        private const val DECODER_BACK_MS = 3000L
         private const val CHANNEL = "analysis"
         private const val READY = "ready"
         private const val NOTE = 1
