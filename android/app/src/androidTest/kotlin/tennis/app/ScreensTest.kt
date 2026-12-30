@@ -144,6 +144,27 @@ class ScreensTest : ByTouch() {
         waitFor("Analyse a video")
         tap("3 serves")
         waitFor("Working on: contact point")
+
+        // The first of the seven shows another serve, so that the two sides can be told apart.
+        val first = store.list().last()
+        store.setOut(first, setOf(first.serves[0].number, first.serves[1].number))
+        store.save(store.load(first.id)!!.let { s -> tennis.app.store.Session.fromJson(s.toJson().put("metrics", first.toJson().getJSONArray("metrics"))) })
+        tap("See it beside an earlier session")
+        waitFor("Both the same time from contact")
+        waitFor("Then"); waitFor("Now")
+        shoot("15-then-and-now")
+        tap("Trophy")
+        waitFor("Each at its own trophy")
+        waitFor("Your usual numbers")
+        waitFor("Now")
+        shoot("16-then-and-now-trophy")
+        slide(1.0)
+        waitFor("Both the same time from contact")
+        assertEquals("the two sides are not at the same time", 1, texts().filter { it.endsWith("after contact") }.toSet().size)
+        assertEquals(2, texts().count { it.endsWith("after contact") })
+        shoot("17-then-and-now-slid")
+        tap("Back")
+        waitFor("Working on: contact point")
     }
 
     /** Libraries ask for the network; the installed app must not have it. */
