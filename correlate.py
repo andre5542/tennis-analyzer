@@ -18,7 +18,21 @@ from pathlib import Path
 
 import numpy as np
 
+from tennis import gesture
+
 ROOT = Path(__file__).parent
+
+# Text columns that have an order, which is all a rank correlation needs.
+RANKS = {
+    "outcome": {gesture.FAULT: 0.0, gesture.GOOD: 1.0, gesture.EXCEPTIONAL: 2.0},
+    "shallow": {"False": 0.0, "True": 1.0},
+}
+TEXT = ("label", "warning")
+
+# How the last column of the table is headed.
+WITH = {"ball": "with faster balls",
+        "outcome": "with better outcomes (fault, in, exceptional)",
+        "shallow": "on shallow drops"}
 
 FIELDS = [
     ("trophy_elbow", "trophy elbow height vs shoulder"),
@@ -55,7 +69,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("video", type=Path)
     ap.add_argument("--against", default="ball",
-                    help="field to correlate against (default ball speed)")
+                    help="column of serve_metrics.csv to correlate against "
+                         "(default ball speed), such as speed, outcome or "
+                         "shallow")
     args = ap.parse_args()
 
     # Read from `serve_metrics.csv`, not by scraping the SERVES literal out of
@@ -66,13 +82,16 @@ def main() -> int:
     if not src.exists():
         print(f"run report.py first: {src} missing", file=sys.stderr)
         return 1
-    serves = []
     with src.open() as fh:
-        for r in csv.DictReader(fh):
-            serves.append({k: (None if v == "" else
-                               (v if k in ("label", "outcome", "shallow", "warning")
-                                else float(v)))
-                           for k, v in r.items()})
+        reader = csv.DictReader(fh)
+        serves = [{k: (None if v == "" else v if k in TEXT
+                       else RANKS[k].get(v) if k in RANKS else float(v))
+                   for k, v in r.items()} for r in reader]
+    known = [k for k in reader.fieldnames or [] if k not in TEXT]
+    if args.against not in known:
+        print(f"cannot correlate against {args.against!r}; choose from "
+              f"{', '.join(known)}", file=sys.stderr)
+        return 1
 
     target = [s for s in serves if s.get(args.against) is not None]
     print(f"{args.video.stem}: {len(target)} of {len(serves)} serves have "
@@ -83,12 +102,17 @@ def main() -> int:
 
     y = np.array([s[args.against] for s in target], float)
     n = len(y)
+    if np.unique(y).size < 2:
+        print(f"{args.against} is the same on every one of them, so there is "
+              "nothing to compare.")
+        return 0
 
     def crit_for(k: int) -> float:
         """See the module docstring."""
         return 1.96 / math.sqrt(k - 1)
 
-    print(f"  {'metric':38} {'rho':>6}  {'n':>3}   with faster balls")
+    print(f"  {'metric':38} {'rho':>6}  {'n':>3}   "
+          f"{WITH.get(args.against, f'with higher {args.against}')}")
     rows = []
     for key, label in FIELDS:
         pairs = [(s[key], s[args.against]) for s in target
@@ -107,10 +131,15 @@ def main() -> int:
     print(f"\n  Each row is judged against its own n: |rho| above "
           f"{crit_for(n):.2f} at n={n}, {crit_for(8):.2f} at n=8.")
     print("  Caveats, all of which matter more than the numbers above:")
-    print("   - Ball speed is recovered for well under half the serves, and")
-    print("     not at random: it needs the ball clear against sky, which")
-    print("     favours higher contact. That alone can manufacture a")
-    print("     correlation with contact height.")
+    if args.against == "ball":
+        print("   - Ball speed is recovered for well under half the serves, and")
+        print("     not at random: it needs the ball clear against sky, which")
+        print("     favours higher contact. That alone can manufacture a")
+        print("     correlation with contact height.")
+    elif args.against == "outcome":
+        print("   - Only the serves you signalled, or set by hand, are counted.")
+        print("     If you signal some results more than others, that alone can")
+        print("     manufacture a correlation.")
     print("   - Correlation across your own serves measures what varies on")
     print("     the day, not what would happen if you changed technique.")
     print(f"   - {len(FIELDS)} metrics tested at once: one crossing the line "

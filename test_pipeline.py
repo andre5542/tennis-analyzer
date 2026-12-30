@@ -2834,6 +2834,179 @@ def test_analyse_runs_without_a_venv() -> None:
           analyse.PY)
 
 
+def test_a_corrected_outcome_outlives_the_next_analysis() -> None:
+    """The report says to drop a corrected outcomes.csv in the session folder,
+    and analyse.py wrote over it."""
+    import contextlib
+    import csv
+    import io
+    import outcomes
+    from tennis import gesture
+
+    stem, contact = "side_20300105_1200", 6075
+    saved = outcomes.ROOT, outcomes.videoio.probe, outcomes.gesture.read, sys.argv
+    # Serve n's signal, by the hand the player holds the racket in.
+    reads = {1: ("good", "fault"), 2: ("fault", "good"), 3: ("", ""), 4: ("good", "fault")}
+
+    def read(tr, frame, next_contact_frame=None, angle="side", right_handed=True):
+        return gesture.Gesture(tr.serve_index,
+                               reads[tr.serve_index][0 if right_handed else 1],
+                               held_s=0.3)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        out = tmp / "output" / stem
+        out.mkdir(parents=True)
+        dest = out / "outcomes.csv"
+        (out / "checkpoints.csv").write_text("serve,checkpoint,frame,is_primary\n" + "".join(
+            f"{n},contact,{contact + 900 * n},1\n" for n in reads))
+        tracks = []
+        for n in reads:
+            tr = synth_serve(start=6000 + 900 * n)
+            tr.serve_index = n
+            tracks.append(tr)
+        pose.save(tracks, tmp / "cache" / stem / "pose.npz")
+
+        def run(*flags) -> dict[int, tuple[str, str]]:
+            sys.argv = ["outcomes.py", f"{stem}.mp4", *flags]
+            with contextlib.redirect_stdout(io.StringIO()):
+                outcomes.main()
+            return {int(r["serve"]): (r["outcome"], r.get("source", ""))
+                    for r in csv.DictReader(dest.open())}
+
+        try:
+            outcomes.ROOT = tmp
+            outcomes.videoio.probe = lambda _: types.SimpleNamespace(
+                path=tmp / f"{stem}.mp4", stem=stem, angle="side", fps=FPS)
+            outcomes.gesture.read = read
+            check("nothing corrected, everything is the detector's",
+                  run() == {1: ("good", "auto"), 2: ("fault", "auto"),
+                            3: ("", "auto"), 4: ("good", "auto")})
+            dest.write_text("serve,outcome,source,read\n1,fault,manual,good\n"
+                            "2,good,auto,good\n3,exceptional,manual,\n4,,manual,good\n"
+                            "9,good,manual,\n")
+            want = {1: ("fault", "manual"), 2: ("fault", "auto"),
+                    3: ("exceptional", "manual"), 4: ("", "manual"),
+                    9: ("good", "manual")}
+            check("corrected rows are kept, the others read again", run() == want)
+            check("and still are the time after", run() == want)
+            row = next(csv.DictReader(dest.open()))
+            check("what the video said is kept beside it",
+                  row["read"] == "good" and row["racket_arm_held_s"] == "0.3", str(row))
+            # What the report downloaded before there was a `source`.
+            dest.write_text("serve,outcome\n1,fault\n2,fault\n3,\n4,\n")
+            check("in an older download the rows that differ are yours",
+                  run() == {1: ("fault", "manual"), 2: ("fault", "auto"),
+                            3: ("", "auto"), 4: ("", "manual")})
+            # A left-hander's was read with the wrong hand: no correction there.
+            dest.write_text("serve,outcome\n1,good\n2,fault\n3,\n4,exceptional\n")
+            check("a left-hander's older download is not taken for corrections",
+                  run("--left-handed") == {1: ("fault", "auto"), 2: ("good", "auto"),
+                                           3: ("", "auto"), 4: ("exceptional", "manual")})
+        finally:
+            (outcomes.ROOT, outcomes.videoio.probe, outcomes.gesture.read,
+             sys.argv) = saved
+
+
+def test_analyse_passes_the_hand_to_every_stage() -> None:
+    """outcomes.py was the one stage that never got --left-handed, so a
+    left-hander's serves in and faults came out swapped."""
+    import contextlib
+    import io
+    import analyse
+
+    ran: dict[str, list[str]] = {}
+    saved = analyse.run, analyse.ROOT, analyse.videoio.probe, sys.argv
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / "side_20300105_1200.mp4"
+        video.touch()
+        (Path(tmp) / "output" / video.stem).mkdir(parents=True)
+        try:
+            analyse.run = lambda label, args, *a, **k: ran.update({args[0]: args}) or True
+            analyse.ROOT = Path(tmp)
+            analyse.videoio.probe = lambda _: types.SimpleNamespace(
+                path=video, stem=video.stem, angle="side", fps=FPS, width=1080,
+                height=1920, duration=60.0, has_audio=True)
+            sys.argv = ["analyse.py", str(video), "--left-handed"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                analyse.main()
+        finally:
+            analyse.run, analyse.ROOT, analyse.videoio.probe, sys.argv = saved
+    takes = [s for s in ran if '"--left-handed"' in (ROOT / s).read_text()]
+    missed = [s for s in takes if "--left-handed" not in ran[s]]
+    check("every stage that asks for the hand is told", len(takes) >= 6 and not missed,
+          f"not told: {missed}")
+
+
+def test_correlate_against_a_word() -> None:
+    """--against outcome died on float("fault")."""
+    import contextlib
+    import io
+    import correlate
+    import report
+
+    stem = "side_20300105_1200"
+    serves = [{"n": i, "t": 1.0, "label": "", "shallow": i > 9,
+               "outcome": ["fault", "good", "exceptional"][(i - 1) // 4],
+               "contact_h": 1.0 + i / 100, "drop": 90.0 - i} for i in range(1, 13)]
+    serves.append({"n": 13, "t": 1.0, "label": "", "outcome": "", "shallow": True,
+                   "contact_h": 0.1})
+    saved = correlate.ROOT, sys.argv
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "output" / stem
+        out.mkdir(parents=True)
+
+        def run(against: str) -> tuple[int, str]:
+            sys.argv = ["correlate.py", f"{stem}.mp4", "--against", against]
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
+                code = correlate.main()
+            return code, text.getvalue()
+
+        try:
+            correlate.ROOT = Path(tmp)
+            report._write_serve_metrics(out, serves)
+            _, text = run("outcome")
+            lines = {l.split("  ")[1]: l for l in text.splitlines() if "beyond" in l}
+            check("outcomes rank fault, in, one to reproduce",
+                  "12 of 13" in text and "+0.9" in lines.get("contact height vs shoulder", "")
+                  and "-0.9" in lines.get("racket drop depth (elbow angle)", ""), text)
+            check("and nothing is said of faster balls", "faster" not in text
+                  and "Ball speed" not in text, text)
+            _, text = run("shallow")
+            check("so does a yes or no", "13 of 13" in text and "shallow" in text, text)
+            code, text = run("label")
+            check("a column with no order is refused by name",
+                  code == 1 and "outcome" in text, text)
+            for s in serves:
+                s["outcome"] = "good"
+            report._write_serve_metrics(out, serves)
+            check("one result all session is nothing to compare",
+                  "nothing to compare" in run("outcome")[1])
+        finally:
+            correlate.ROOT, sys.argv = saved
+
+
+def test_the_export_says_what_is_true_of_this_session() -> None:
+    import report
+    info = types.SimpleNamespace(stem="side_1", fps=59.94)
+    bare = {"n": 3, "t": 1.0, "label": "", "outcome": "", "drop": 95.0}
+    full = {**bare, "outcome": "good", "outcome_read": None, "drop_depth": -0.42}
+    med = report.medians_for_export([bare, full])
+    a, b = (report._export_readme(info, r, med) for r in (bare, full))
+    check("it gives the frame rate of the footage", "59.94 fps" in a
+          and "(17 ms)" in a and "30 fps" not in a, a)
+    check("a serve with no signal says nothing records it",
+          "Nothing records whether" in a and "outcome:" not in a, a)
+    check("one with a signal says how it ended", "outcome: it went in" in b
+          and "hand signal" in b and "Nothing records" not in b, b)
+    check("and whether that was corrected", "set by hand" in report._export_readme(
+        info, {**full, "outcome_read": "fault"}, med))
+    check("a drop with no racket is only the elbow", "elbow flexion, not" in a, a)
+    check("a tracked racket gives its depth", "(torso lengths, - = below): -0.42" in b
+          and "elbow flexion, not" not in b, b)
+
+
 def main() -> int:
     print("checkpoints");            test_checkpoints()
     print("drop angle/frame");       test_drop_angle_comes_from_the_frame_it_reports()
@@ -2898,6 +3071,10 @@ def main() -> int:
     print("player's height");        test_a_bent_player_is_as_tall_as_a_straight_one()
     print("              ");         test_a_height_is_typed_in_any_usual_way()
     print("              ");         test_the_height_checks_the_toss_and_stands_in_for_it()
+    print("corrected outcomes");     test_a_corrected_outcome_outlives_the_next_analysis()
+    print("which hand");             test_analyse_passes_the_hand_to_every_stage()
+    print("correlate");              test_correlate_against_a_word()
+    print("export notes");           test_the_export_says_what_is_true_of_this_session()
     print("speed warnings");         test_an_unbelievable_speed_is_flagged_in_every_saved_file()
 
     print()
