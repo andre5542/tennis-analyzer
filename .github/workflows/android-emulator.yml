@@ -25,7 +25,7 @@ jobs:
   pose:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'emulator'
     runs-on: ubuntu-latest
-    timeout-minutes: 35       # the slowest good run took 37 with three others beside it, most take 20
+    timeout-minutes: 40       # the slowest good run took 37 with three others beside it, most take 20
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -99,7 +99,9 @@ jobs:
           cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
-          script: bash android/scripts/emulator_pose.sh
+          script: |
+            bash android/scripts/emulator_pose.sh
+            bash android/scripts/emulator_interrupt.sh
       - name: Compare the pose track with the desktop
         run: python pose_parity.py data/side_sample-pexels-4902139.mp4 out/pose_device.json
       - name: Compare whole sessions with the desktop
@@ -118,13 +120,13 @@ jobs:
           python - <<'EOF'
           import base64, io, pathlib
           from PIL import Image
-          for p in sorted(pathlib.Path("out/screens").glob("*.jpg")):
+          for p in sorted(pathlib.Path("out/screens").glob("*.[jp][pn]g")):
               im = Image.open(p).convert("RGB")
               im.thumbnail((540, 1200))
               b = io.BytesIO()
               im.save(b, "JPEG", quality=70)
               t = base64.b64encode(b.getvalue()).decode()
-              print(f"@@@ {p.name}")
+              print(f"@@@ {p.with_suffix('.jpg').name}")
               for i in range(0, len(t), 4000):
                   print("@@ " + t[i:i + 4000])
           EOF

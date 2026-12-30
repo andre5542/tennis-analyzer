@@ -11,6 +11,13 @@ import kotlin.math.abs
 /** What the player said about a clip before it was analysed. [heightM] is theirs, null when they left it out. */
 data class Setup(val angle: String, val rightHanded: Boolean, val heightM: Double? = null) {
     fun sameView(o: Setup) = angle == o.angle && rightHanded == o.rightHanded
+
+    /** Everything in here, for a session and for the queue of videos to analyse (`Jobs`), which has to survive the app. */
+    fun into(o: JSONObject): JSONObject = o.put("angle", angle).put("right_handed", rightHanded).putOpt("height_m", heightM)
+
+    companion object {
+        fun from(o: JSONObject) = Setup(o.getString("angle"), o.getBoolean("right_handed"), o.optDouble("height_m").takeIf { it.isFinite() })
+    }
 }
 
 /** One accepted serve. Points are in the crop's own pixels: `points[frame]` is 33 x (x, y), NaN unseen. */
@@ -71,10 +78,8 @@ class Session(
             rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) }, warnings, stance, out, margins, roughMetres)
     }
 
-    fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("title", title).put("recorded_at", recordedAt)
-        .put("angle", setup.angle).put("right_handed", setup.rightHanded)
-        .putOpt("height_m", setup.heightM).put("rough_metres", roughMetres)
+    fun toJson(): JSONObject = setup.into(JSONObject().put("id", id).put("title", title).put("recorded_at", recordedAt))
+        .put("rough_metres", roughMetres)
         .put("fps", fps).put("width", width).put("height", height).put("frames", frameCount)
         .put("algo_version", algoVersion).put("found_by", foundBy)
         .put("warnings", JSONArray(warnings))
@@ -107,7 +112,7 @@ class Session(
 
         private fun session(o: JSONObject, margins: Map<String, Double>) = Session(
             id = o.getString("id"), title = o.getString("title"), recordedAt = o.getLong("recorded_at"),
-            setup = Setup(o.getString("angle"), o.getBoolean("right_handed"), o.optDouble("height_m").takeIf { it.isFinite() }),
+            setup = Setup.from(o),
             fps = o.getDouble("fps"), width = o.getInt("width"), height = o.getInt("height"),
             frameCount = o.getInt("frames"), algoVersion = o.getInt("algo_version"), foundBy = o.getString("found_by"),
             serves = o.getJSONArray("serves").objects().map { s ->

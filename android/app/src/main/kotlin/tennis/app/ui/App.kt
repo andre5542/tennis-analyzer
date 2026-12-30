@@ -182,6 +182,7 @@ private fun RunningCard(job: Jobs.State.Running) = Card(Modifier.fillMaxWidth())
         Text(job.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         Text(job.stage.label)
         LinearProgressIndicator(progress = { job.progress }, Modifier.fillMaxWidth())
+        if (job.resumed) Text("The phone stopped this one. It has picked up where it was.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("You can leave the app; it keeps going.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = Jobs::cancel) { Text("Stop") }
@@ -191,9 +192,10 @@ private fun RunningCard(job: Jobs.State.Running) = Card(Modifier.fillMaxWidth())
 
 @Composable
 private fun WaitingCard(r: Jobs.Request) = Card(Modifier.fillMaxWidth()) {
+    val context = LocalContext.current
     Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Next: ${r.title}, ${Words.angle(r.setup.angle).lowercase()}", Modifier.weight(1f), maxLines = 2)
-        TextButton(onClick = { Jobs.waiting.remove(r) }) { Text("Remove") }
+        TextButton(onClick = { Jobs.drop(context, r) }) { Text("Remove") }
     }
 }
 

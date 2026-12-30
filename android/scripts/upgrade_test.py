@@ -43,7 +43,8 @@ def screen() -> list[tuple[str, int, int]]:
     return out
 
 
-def find(text: str, seconds: int = 40) -> tuple[int, int]:
+def find(text: str, seconds: int = 40, never: str = "") -> tuple[int, int]:
+    """Where [text] is on screen, looking until it is. Gives up at once if [never] shows up."""
     end, seen, up = time.time() + seconds, [], True
     w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
     while time.time() < end:
@@ -52,12 +53,15 @@ def find(text: str, seconds: int = 40) -> tuple[int, int]:
         for t, x, y in now:
             if t.startswith(text):
                 return x, y
+        if any(t == never for t, _, _ in now):
+            break
         if now:      # further down, then back up, like anyone would
             a, b = (h * 3 // 4, h // 3) if up else (h // 3, h * 3 // 4)
             adb("shell", f"input swipe {w // 2} {a} {w // 2} {b} 300")
             up = not up
         time.sleep(1)
-    raise SystemExit(f"never saw {text!r}; on screen: {[t for t, _, _ in seen]}")
+    log = adb("logcat", "-d", "-v", "brief", "-s", "AnalyseService:*", "Analysis:*", "Jobs:*", "AndroidRuntime:E", ok=False)
+    raise SystemExit(f"never saw {text!r}; on screen: {[t for t, _, _ in seen]}\n{log[-6000:]}")
 
 
 def tap(text: str) -> None:
@@ -89,7 +93,7 @@ def main() -> int:
                  f"--eu android.intent.extra.STREAM file://{HOME}/cache/clip.mp4")
     tap("From the side")
     tap("Find my serves")
-    find("1 serve, from the side", 600)
+    find("1 serve, from the side", 600, never="OK")      # the button under what went wrong
     before = saved()
     assert any(f.endswith("session.json") for f in before) and len(before) > 10, before
     print(f"version {first}: one session saved, {len(before)} files")

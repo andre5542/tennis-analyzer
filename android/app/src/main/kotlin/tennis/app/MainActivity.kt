@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
+import tennis.app.pipeline.Jobs
 import tennis.app.ui.App
 import tennis.app.ui.TennisTheme
 
@@ -45,6 +46,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // An analysis the phone stopped goes on when the player is back, if it could not before.
+        Jobs.carryOn(this)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -27,11 +27,14 @@ import tennis.engine.pose.Stature
 import tennis.engine.segment.Candidates
 import tennis.engine.segment.ServeCandidate
 import tennis.engine.session.MetricsCsv
+import tennis.engine.session.SavedWork
 import tennis.engine.session.ServesCsv
 import tennis.engine.session.TossCsv
 import tennis.engine.toss.Toss
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -42,8 +45,12 @@ import kotlin.math.roundToInt
  * Sound finds where serves may be, pose decides which are, the checkpoint rules find the four
  * moments of each, and the pictures are cut out around the player. A clip with no sound finds its
  * serves from pose alone, as the desktop does.
+ *
+ * With a [keep] folder, what is slow to read is saved there as it goes, and an analysis of the same
+ * video that was stopped goes on from it, to the same result. [saved] is called after each piece.
  */
-class Analysis(private val context: Context, private val store: SessionStore) {
+class Analysis(private val context: Context, private val store: SessionStore, private val keep: File? = null,
+               private val saved: () -> Unit = {}) {
     enum class Stage(val label: String) {
         OPEN("Opening the video"),
         LISTEN("Listening for serves"),
@@ -57,6 +64,27 @@ class Analysis(private val context: Context, private val store: SessionStore) {
     /** The clip was read, but holds nothing to show. The message is for the player. */
     class NothingFound(message: String, val rejected: List<Pair<Double, String>>) : Exception(message)
 
+    private var work: SavedWork? = null
+
+    /** Whether anything a stopped analysis had read was used again. */
+    val resumed get() = (work?.used ?: 0) > 0
+
+    /** Throws away what was saved of this one: it is finished, or not wanted any more. */
+    fun forget() { work?.forget() }
+
+    /**
+     * What was read belongs to this very video, angle and hand, and to this build of the app: another
+     * one may read differently.
+     */
+    private fun workOf(clip: Clip, setup: Setup): SavedWork? {
+        if (keep == null) return null
+        SavedWork.prune(keep, KEEP_DAYS)
+        val what = "${clip.fingerprint} ${setup.angle} ${if (setup.rightHanded) "right" else "left"}"
+        val build = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val name = MessageDigest.getInstance("SHA-256").digest(what.toByteArray()).take(8).joinToString("") { "%02x".format(Locale.ROOT, it) }
+        return SavedWork(File(keep, name), "$what $ALGO_VERSION $build", saved)
+    }
+
     fun run(
         uri: Uri,
         id: String,
@@ -69,6 +97,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
         val check = { if (cancelled()) throw Cancelled() }
         progress(Stage.OPEN, 0f)
         val clip = Clip(context, uri)
+        val work = workOf(clip, setup).also { this.work = it }
         val rh = setup.rightHanded
         val fps = clip.fps
         val footage = FootageCheck.check(context, uri, clip, check)
@@ -78,8 +107,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
         fun nothing(message: String, rejected: List<Pair<Double, String>>) =
             NothingFound((listOf(message) + if (footage.slowed > 1 || footage.unsteady) about else emptyList()).joinToString("\n\n"), rejected)
 
-        PoseRunner(context, PoseRunner.modelFor(setup.angle)).use { runner ->
-            val pose = PosePass(clip, runner)
+        PosePass(clip, work) { PoseRunner(context, PoseRunner.modelFor(setup.angle)) }.use { pose ->
             val candidates: List<ServeCandidate>
             val offset: Int?
             if (clip.hasAudio) {
@@ -107,7 +135,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
             val rejected = ArrayList<Pair<Double, String>>()
             val readings = ArrayList<List<Map<String, Double>>>()
             var third = 0
-            candidates.forEachIndexed { i, c ->
+            candidates.forEachIndexed { i, c -> pose.piece("serve-%03d".format(Locale.ROOT, c.index)) {
                 var tick = 0
                 val track = pose.window(c.index, max(0, c.frame - before), total) {
                     check()
@@ -134,7 +162,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                     kept.add(Triple(c, best, moments))
                     readings.add(values)
                 }
-            }
+            } }
             val margins = Readings.margins(readings)
             Log.i("Analysis", "$title: ${kept.size} serves read again, $third a third time; margins " +
                 margins.entries.joinToString { "${it.key} %.3f".format(it.value) })
@@ -144,8 +172,11 @@ class Analysis(private val context: Context, private val store: SessionStore) {
             val began = System.nanoTime()
             val seen = kept.mapIndexedNotNull { i, (c, track, ev) ->
                 progress(Stage.TOSS, i.toFloat() / kept.size)
-                TossPass.look(clip, c.index, track, ev, rh, check)
+                val name = "toss-%03d".format(Locale.ROOT, c.index)
+                check()
+                work?.toss(name) ?: TossPass.look(clip, c.index, track, ev, rh, check)?.also { work?.save(name, it) }
             }
+            if (work != null) Log.i("Analysis", "$title: ${work.used} pieces from before, ${work.refused} of no use")
             val bodyScale = Stature.scale(kept.map { (_, track, ev) -> Stature.bodyPx(track, ev.contact) }, setup.heightM)
             val tosses = Toss.resolve(seen, fps, footage.slowed, bodyScale)
             // Gravity is the ruler, and slow motion bends it.
@@ -178,6 +209,7 @@ class Analysis(private val context: Context, private val store: SessionStore) {
                 roughMetres = tosses.byHeight,
             )
             store.save(session)
+            work?.forget()
             Log.i("Analysis", "$title: ${pose.timing()}")
             progress(Stage.PICTURES, 1f)
             return session
@@ -236,5 +268,8 @@ class Analysis(private val context: Context, private val store: SessionStore) {
         const val AFTER_S = 1.0
         const val STRIP_PAD_S = 0.3
         const val STRIP_H = 720
+
+        /** How long the work of a stopped analysis waits for someone to come back to it. */
+        private const val KEEP_DAYS = 7
     }
 }
