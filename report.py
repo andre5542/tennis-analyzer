@@ -32,6 +32,7 @@ from tennis import ball as ballmod
 from tennis import (events, gesture, overlay, pose, provenance, racket,
                     readings, serve_type, session, stats, videoio)
 from metrics import _angle
+from outcomes import by_hand
 
 ROOT = Path(__file__).parent
 
@@ -218,7 +219,7 @@ def build(info, args) -> Path:
     # Outgoing ball speed and the post-serve hand signal, both optional -- the
     # first only exists for side footage, the second only for sessions filmed
     # after gestures were introduced.
-    ball, outcome = {}, {}
+    ball, outcome, corrected = {}, {}, {}
     bp = out_dir / "ballspeed.csv"
     if bp.exists():
         for r in csv.DictReader(open(bp)):
@@ -235,6 +236,8 @@ def build(info, args) -> Path:
         for r in csv.DictReader(open(op)):
             if r.get("outcome"):
                 outcome[int(r["serve"])] = r["outcome"]
+            if by_hand(r):            # kept: what the video said, to go back to
+                corrected[int(r["serve"])] = r.get("read") or ""
 
     # How much sky the strip crop needs above the checkpoint crop for the ball
     # to stay in frame at apex. Measured, not guessed: toss.csv gives the apex
@@ -456,6 +459,9 @@ def build(info, args) -> Path:
             "toss": toss.get(tr.serve_index),
             "ball": ball.get(tr.serve_index),
             "outcome": outcome.get(tr.serve_index, ""),
+            # The signal as read, on a serve whose outcome was corrected by
+            # hand; None on every other.
+            "outcome_read": corrected.get(tr.serve_index),
             "label": labels.get(tr.serve_index, "") or kick,
             "checkpoints": {k: v for k, v in ev.ordered()},
             "frames": {},
@@ -868,7 +874,7 @@ def _write_serve_metrics(out_dir: Path, serves: list[dict],
 
 def medians_for_export(serves: list[dict]) -> dict:
     out = {}
-    for k in ("trophy_elbow", "drop", "contact_ext", "contact_h", "toss",
+    for k in ("trophy_elbow", "drop", "drop_depth", "contact_ext", "contact_h", "toss",
               "speed"):
         v = [s[k] for s in serves if s.get(k) is not None]
         if v:
@@ -879,11 +885,16 @@ def medians_for_export(serves: list[dict]) -> dict:
 EXPORT_FIELDS = [
     ("trophy_elbow", "trophy elbow vs shoulder (torso lengths, + = above)"),
     ("drop", "racket drop elbow angle (deg, smaller = deeper)"),
+    ("drop_depth", "racket tip vs shoulder at the drop (torso lengths, - = below)"),
     ("contact_ext", "arm extension at contact (deg, 180 = straight)"),
     ("contact_h", "contact wrist height vs shoulder (torso lengths)"),
     ("toss", "toss apex above contact (m)"),
     ("speed", "peak wrist speed (torso lengths/sec)"),
 ]
+
+
+OUTCOME_WORDS = {gesture.GOOD: "it went in", gesture.FAULT: "fault",
+                 gesture.EXCEPTIONAL: "one to reproduce"}
 
 
 def _export_readme(info, rec: dict, med: dict,
@@ -911,14 +922,26 @@ def _export_readme(info, rec: dict, med: dict,
         L.append(f"  {desc}: {v:.2f}{tail}")
     if rec.get("label"):
         L.append(f"  serve type: {rec['label']}")
+    said = OUTCOME_WORDS.get(rec.get("outcome"), rec.get("outcome"))
+    hand = rec.get("outcome_read") is not None
+    if said:
+        L.append(f"  outcome: {said}, " + ("set by hand" if hand else
+                 "from the player's hand signal on the video"))
     L.append("")
     L.append("Caveats worth knowing before advising:")
-    L.append("- 30 fps footage. Contact falls between frames, so the chosen")
-    L.append("  frame is within about one frame of true contact.")
+    L.append(f"- {info.fps:g} fps footage. Contact falls between frames, so the")
+    L.append("  chosen frame is within about one frame "
+             f"({1000 / info.fps:.0f} ms) of true contact.")
     L.append("- Single camera, so every measurement is a 2D projection:")
     L.append("  depth is invisible and angles are projected, not true 3D.")
-    L.append("- 'racket drop' is elbow flexion, not true racket-head depth.")
-    L.append("- Nothing records whether this serve went in.")
+    if rec.get("drop_depth") is not None:
+        L.append("- The racket was tracked on this serve. The racket_drop frame is")
+        L.append("  where its tip is lowest, and the elbow angle is taken there.")
+    else:
+        L.append("- The racket was not found at this serve's drop, so 'racket drop'")
+        L.append("  is elbow flexion, not true racket-head depth.")
+    if not said:
+        L.append("- Nothing records whether this serve went in.")
     return "\n".join(L) + "\n"
 
 
@@ -927,7 +950,8 @@ def _export_stale(dest: Path, out_dir: Path, rec: dict) -> bool:
     if not dest.exists():
         return True
     made = dest.stat().st_mtime
-    sources = [out_dir / "metrics.csv", out_dir / "checkpoints.csv"]
+    sources = [out_dir / "metrics.csv", out_dir / "checkpoints.csv",
+               out_dir / "outcomes.csv"]
     for rel in (rec.get("annotated") or {}).values():
         sources.append(out_dir / rel)
     if rec.get("slowmo"):
@@ -1122,7 +1146,9 @@ quickly, signal right after the follow-through or not at all.</p>
 same as a fault &mdash; open the serve and press
 <b>1</b>&nbsp;good, <b>2</b>&nbsp;fault, <b>3</b>&nbsp;exceptional,
 <b>0</b>&nbsp;no&nbsp;signal, <b>9</b>&nbsp;back&nbsp;to&nbsp;auto, then
-<em>download outcomes.csv</em> and drop it into this session's output folder.
+<em>download outcomes.csv</em>, drop it into this session's output folder and
+run <code>analyse.py</code> again. The serves you corrected stay as you set
+them; the others are read from the video again.
 </p>
 </div>
 </details>
@@ -1233,7 +1259,7 @@ function saveMine() {{
 }}
 function saveOut() {{
   localStorage.setItem(LSO, JSON.stringify(MYOUT));
-  const n = Object.values(MYOUT).filter(Boolean).length;
+  const n = SERVES.filter(outcomeByHand).length;
   document.getElementById("myocount").textContent =
     n ? `${{n}} outcome${{n === 1 ? "" : "s"}} corrected` : "";
 }}
@@ -1244,7 +1270,14 @@ function labelOf(s) {{ return MINE[s.n] || s.label || ""; }}
 function outcomeOf(s) {{
   const mine = MYOUT[s.n];
   if (mine === "none") return "";
+  if (mine === "auto") return (s.outcome_read ?? s.outcome) || "";
   return mine || s.outcome || "";
+}}
+// Corrected in this browser, or in the outcomes.csv this page was built from.
+// "auto" undoes the second: there is nothing here to delete, so it is said.
+function outcomeByHand(s) {{
+  const mine = MYOUT[s.n];
+  return mine ? mine !== "auto" : typeof s.outcome_read === "string";
 }}
 const MED = {json.dumps(medians)};
 const STATHELP = {json.dumps(_stat_help(info.angle, suspect))};
@@ -1340,7 +1373,7 @@ function render(rows) {{
       }}
       if (k === "outcome") {{
         const oc = outcomeOf(s);
-        const mine = MYOUT[s.n];
+        const mine = outcomeByHand(s);
         return `<td class="oc ${{oc || ""}}${{mine ? " mine" : ""}}">` +
                `${{oc || "-"}}${{mine ? " *" : ""}}</td>`;
       }}
@@ -1587,6 +1620,8 @@ function setLabel(v) {{
 }}
 function setOutcome(v) {{
   if (current === null) return;
+  const s = SERVES.find(x => x.n === current);
+  if (!v && s && typeof s.outcome_read === "string") v = "auto";
   if (v) MYOUT[current] = v; else delete MYOUT[current];
   saveOut();
   applyView();
@@ -1601,7 +1636,7 @@ function showLabel() {{
   el.className = "tag" + (mine ? " mine" : "");
   const oel = document.getElementById("doutcome");
   if (oel) {{
-    const mo = MYOUT[s.n], oc = outcomeOf(s);
+    const mo = outcomeByHand(s), oc = outcomeOf(s);
     oel.textContent = mo ? (oc || "none") + " (yours)"
                          : (oc ? oc + " (auto)" : "no signal read");
     oel.className = "tag oc " + (oc || "") + (mo ? " mine" : "");
@@ -2003,12 +2038,13 @@ document.getElementById("dl").onclick = () => {{
   a.click();
 }};
 document.getElementById("dlo").onclick = () => {{
-  // Same columns outcomes.csv already has, so the file drops straight back
-  // into the output folder and report.py reads it on the next run. The held
-  // times are the detector's and are left as it measured them; only the
-  // outcome column carries a correction.
-  const rows = [["serve","outcome"]].concat(
-    SERVES.map(s => [s.n, outcomeOf(s)]));
+  // `source` as in labels.csv: outcomes.py keeps the rows marked manual and
+  // reads the others from the video again. `read` lets report.py, run on this
+  // file as it is, still offer the way back.
+  const rows = [["serve","outcome","source","read"]].concat(
+    SERVES.map(s => outcomeByHand(s)
+      ? [s.n, outcomeOf(s), "manual", s.outcome_read ?? s.outcome]
+      : [s.n, outcomeOf(s), "auto", outcomeOf(s)]));
   const csv = rows.map(r => r.join(",")).join(String.fromCharCode(10)) +
               String.fromCharCode(10);
   const a = document.createElement("a");

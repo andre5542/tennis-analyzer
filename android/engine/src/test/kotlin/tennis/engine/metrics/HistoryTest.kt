@@ -3,7 +3,6 @@ package tennis.engine.metrics
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HistoryTest {
@@ -11,14 +10,14 @@ class HistoryTest {
         History.Key(id, at, angle, right, algo)
 
     @Test
-    fun `only a session that can be compared is the previous one`() {
+    fun `only a session that can be compared counts as an earlier one`() {
         val now = key("now", 100)
         val all = listOf(
             now, key("rear", 95, angle = "rear"), key("left", 94, right = false), key("old-code", 93, algo = 0),
             key("later", 120), key("good", 80), key("older", 10),
         )
-        assertEquals("good", History.previous(all, now)?.id)
-        assertNull(History.previous(listOf(now, key("rear", 5, angle = "rear")), now))
+        assertEquals(listOf("older", "good"), History.earlier(all, now).map { it.id })
+        assertTrue(History.earlier(listOf(now, key("rear", 5, angle = "rear")), now).isEmpty())
     }
 
     private fun row(id: String, median: Double, iqr: Double, n: Int = 9) = Metrics.Row(id, id, "deg", median, iqr, 0.0, 0.0, n)

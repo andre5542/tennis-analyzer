@@ -232,7 +232,7 @@ private fun remembered(context: Context, angle: String) = prefs(context).let {
     Setup(angle, it.getBoolean(RIGHT_HANDED, true), Stature.parse(it.getString(HEIGHT, "")!!))
 }
 
-private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+internal fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
 
 /** The day and time in a session's folder name, on this phone's clock. */
 private fun stamp(at: Long) = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(Date(at))
@@ -305,7 +305,7 @@ private fun SetupScreen(uri: Uri?, behind: Boolean, onCancel: () -> Unit, onStar
 }
 
 @Composable
-private fun Choice(label: String, detail: String?, selected: Boolean, onClick: () -> Unit) = Row(
+internal fun Choice(label: String, detail: String?, selected: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

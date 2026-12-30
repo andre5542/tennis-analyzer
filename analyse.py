@@ -154,7 +154,7 @@ def main() -> int:
     # These read the cache and are cheap, so always refresh them — they are
     # the stages whose thresholds change most often.
     run("metrics  mechanics summary", ["metrics.py", v] + rej + hand)
-    run("outcomes post-serve hand signals", ["outcomes.py", v])
+    run("outcomes post-serve hand signals", ["outcomes.py", v] + hand)
     # Side only: from behind the struck ball flies down the camera's own axis
     # and its image motion is not its speed.
     if info.angle == "side":
