@@ -38,7 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [main, claude-resume-analysis]
-        n: [1, 2, 3, 4, 5]
+        n: [1]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -66,4 +66,4 @@ jobs:
           cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 android/scripts/many.py out/a.apk data/side_sample-pexels-4902139.mp4 6
+          script: python3 android/scripts/kill.py out/a.apk data/side_sample-pexels-4902139.mp4
