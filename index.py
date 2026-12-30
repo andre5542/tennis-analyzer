@@ -61,6 +61,9 @@ DIRECTION = {
     "drop_speed": (+1, 5.0, "faster racket head"),
     "contact_ext": (+1, 5.0, "straighter at contact"),
     "contact_h": (+1, 0.05, "higher contact"),
+    "front": (None, 0.05, ""),
+    "across": (None, 0.05, ""),
+    "knee": (-1, 5.0, "more knee bend"),
     "toss": (-1, 0.05, "lower toss"),
     "ball": (+1, 3.0, "faster ball"),
     "speed": (None, 1.0, ""),
@@ -76,6 +79,9 @@ SPREAD = {
     "drop": (12.0, 22.0, "deg"),
     "contact_ext": (10.0, 20.0, "deg"),
     "contact_h": (0.25, 0.45, "torso"),
+    "front": (0.15, 0.30, "torso"),
+    "across": (0.15, 0.30, "torso"),
+    "knee": (10.0, 20.0, "deg"),
     "toss": (0.15, 0.30, "m"),
     "ball": (12.0, 22.0, "km/h"),
     "speed": (3.0, 6.0, "torso/s"),
@@ -133,9 +139,11 @@ def _delta_cell(key: str, cur: dict, prev: dict | None) -> str:
     sign, thresh, why = DIRECTION.get(key, (None, 0, ""))
     dp = 2 if abs(a) < 20 else 0
     txt = f"{d:+.{dp}f}"
-    if sign is None or not stats.moved(cur["metrics"][key],
-                                       prev["metrics"][key], thresh):
+    if not stats.moved(cur["metrics"][key], prev["metrics"][key], thresh):
         return (f'<span class="d flat" title="within the margin of error">'
+                f'{txt}</span>')
+    if sign is None:
+        return (f'<span class="d" title="a change, neither better nor worse">'
                 f'{txt}</span>')
     better = (d * sign) > 0
     cls = "up" if better else "down"

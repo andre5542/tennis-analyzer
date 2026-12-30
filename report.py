@@ -31,7 +31,7 @@ from tennis import crop as cropmod
 from tennis import ball as ballmod
 from tennis import (events, gesture, overlay, pose, provenance, racket,
                     readings, serve_type, session, stats, videoio)
-from metrics import _angle
+from metrics import _angle, deepest_knee
 from outcomes import by_hand
 
 ROOT = Path(__file__).parent
@@ -195,6 +195,7 @@ def build(info, args) -> Path:
                   if (r.get("source") or "auto").strip().lower() != "auto"}
 
     toss, toss_x, apex_px = {}, {}, []
+    met_x = {}                        # where the ball was at contact, sideways
     tp = out_dir / "toss.csv"
     if tp.exists():
         for r in csv.DictReader(open(tp)):
@@ -204,7 +205,8 @@ def build(info, args) -> Path:
                     toss_x[int(r["serve"])] = float(r["apex_x_torso"])
                     apex_px.append(float(r["apex_height_m"]) *
                                    float(r["px_per_m"]))
-                except ValueError:
+                    met_x[int(r["serve"])] = float(r["x_at_contact_torso"])
+                except (KeyError, ValueError):
                     pass
     # A camera property, recovered from the toss arc's own curvature -- one
     # value for the whole session, same source ballspeed.py already uses.
@@ -304,8 +306,9 @@ def build(info, args) -> Path:
     # Side-view classification is session-relative, so it needs every serve
     # before it can label any of them; gather evidence first.
     side_calls = {}
+    net = 0                           # which way the net is, side view only
     if info.angle == "side":
-        ev_list = []
+        ev_list, upswings = [], []
         for tr in tracks:
             # Rejected serves must not vote here either: both classifiers are
             # session-relative, so a serve that is not a serve shifts the
@@ -314,6 +317,8 @@ def build(info, args) -> Path:
                 continue
             e = events.detect(tr, int(rows[tr.serve_index]["frame"]),
                               right_handed=rh, audio_offset=offset)
+            if not e.rejected and "contact" in e.frames:
+                upswings.append((tr, e.frames["contact"]))
             if e.rejected or "follow_through" not in e.frames:
                 continue
             t = float(np.nanmedian(tr.torso_length()))
@@ -327,6 +332,7 @@ def build(info, args) -> Path:
                 tr.serve_index, float((cw[0] - ch[0]) / t),
                 float((fw[0] - fh[0]) / t), toss_x.get(tr.serve_index)))
         side_calls = serve_type.classify_side(ev_list)
+        net = ballmod.netward(upswings, rh)
 
     # The rear view needs the same treatment, for the same reason: how far the
     # finish sits from the body midline has a zero point that moves with the
@@ -449,6 +455,19 @@ def build(info, args) -> Path:
                             if np.all(np.isfinite([c_sh, c_el, c_wr])) else None),
             "contact_h": (float((c_sh[1] - c_wr[1]) / torso)
                           if np.all(np.isfinite([c_sh, c_wr])) else None),
+            # A knee bends towards the net, which from behind is towards the
+            # lens: the angle hardly moves there, so it is left out.
+            "knee": (deepest_knee(xy, ev.frames["contact"] - tr.start_frame,
+                                  tr.fps, rh)
+                     if info.angle == "side" and "contact" in ev.frames
+                     else None),
+            # One camera sees how far in front the ball was met, or how far
+            # across, never both.
+            "front": (met_x[tr.serve_index] * net
+                      if info.angle == "side" and net
+                      and tr.serve_index in met_x else None),
+            "across": (met_x.get(tr.serve_index)
+                       if info.angle == "rear" else None),
             # Trophy to contact, in seconds. The headline progress metric --
             # it cannot improve without the toss coming down, and comparing it
             # against the coach needs seconds rather than frames.
@@ -657,6 +676,9 @@ SUMMARY_METRICS = [
     ("drop_speed", "racket head speed", "km/h"),
     ("contact_ext", "contact extension", "deg"),
     ("contact_h", "contact height", "torso"),
+    ("front", "ball in front at contact", "torso"),
+    ("across", "ball to the right at contact", "torso"),
+    ("knee", "deepest knee bend", "deg"),
     ("toss", "toss above contact", "m"),
     ("ball", "ball speed", "km/h"),
     ("speed", "peak wrist speed", "torso/s"),
@@ -665,7 +687,8 @@ SUMMARY_METRICS = [
 
 # The name `readings.csv` has for the metrics above that pose alone measures.
 READING_OF = {"trophy_elbow": "trophy_elbow_h", "drop": "drop_elbow_ang",
-              "contact_ext": "contact_elbow_ang", "contact_h": "contact_wrist_h"}
+              "contact_ext": "contact_elbow_ang", "contact_h": "contact_wrist_h",
+              "knee": "min_knee_ang"}
 
 
 # What each per-serve number means, for the popup on the serve detail panel.
@@ -739,6 +762,28 @@ STAT_HELP = {
         what="Height of the hitting wrist above the shoulder line at "
              "contact, in torso lengths.",
         better="higher", only=""),
+    "front": dict(
+        title="ball in front at contact", unit="torso lengths",
+        what="How far in front of the middle of your body the ball was when "
+             "you met it, towards the net. Negative means it was behind you. "
+             "It comes from the toss: its path, carried on to contact.",
+        better=None, only="side",
+        note="Blank when the toss was not tracked."),
+    "across": dict(
+        title="ball to the right at contact", unit="torso lengths",
+        what="How far to the right of the middle of your body the ball was "
+             "when you met it, seen from behind. Negative means to the left. "
+             "It comes from the toss: its path, carried on to contact.",
+        better=None, only="rear",
+        note="Blank when the toss was not tracked."),
+    "knee": dict(
+        title="deepest knee bend", unit="degrees",
+        what="The smallest angle at the knee on the hitting side, from 1.3 "
+             "seconds before contact to half a second after. 180 is a "
+             "straight leg.",
+        better="lower", only="side",
+        note="Side view only. From behind, the knee bends towards the camera "
+             "and the angle hardly changes."),
     "toss": dict(
         title="toss above contact", unit="metres",
         what="How far the ball's apex sat above the point where you struck "
@@ -874,8 +919,8 @@ def _write_serve_metrics(out_dir: Path, serves: list[dict],
 
 def medians_for_export(serves: list[dict]) -> dict:
     out = {}
-    for k in ("trophy_elbow", "drop", "drop_depth", "contact_ext", "contact_h", "toss",
-              "speed"):
+    for k in ("trophy_elbow", "drop", "drop_depth", "contact_ext", "contact_h",
+              "front", "across", "knee", "toss", "speed"):
         v = [s[k] for s in serves if s.get(k) is not None]
         if v:
             out[k] = float(np.median(v))
@@ -888,6 +933,9 @@ EXPORT_FIELDS = [
     ("drop_depth", "racket tip vs shoulder at the drop (torso lengths, - = below)"),
     ("contact_ext", "arm extension at contact (deg, 180 = straight)"),
     ("contact_h", "contact wrist height vs shoulder (torso lengths)"),
+    ("front", "ball in front of the body at contact (torso lengths, + = towards the net)"),
+    ("across", "ball beside the body at contact (torso lengths, + = to the right)"),
+    ("knee", "deepest knee bend (deg, 180 = straight)"),
     ("toss", "toss apex above contact (m)"),
     ("speed", "peak wrist speed (torso lengths/sec)"),
 ]
@@ -1063,7 +1111,14 @@ def _write_html(info, out_dir: Path, serves: list[dict],
 
     medians = {k: med(k) for k in
                ("trophy_elbow", "swing", "drop", "drop_depth", "drop_speed",
-                "contact_ext", "contact_h", "toss", "ball")}
+                "contact_ext", "contact_h", "front", "across", "knee",
+                "toss", "ball")}
+
+    # Each camera sees one of these and not the other: no empty columns.
+    cols = ([("front", "in front", 2), ("knee", "knee&deg;", 0)]
+            if info.angle == "side" else [("across", "to the right", 2)])
+    contact_col = "\n  ".join(f'<th data-k="{k}">{h}</th>' for k, h, _ in cols)
+    contact_js = "".join(f'["{k}","{k}",{dp}],' for k, _, dp in cols)
 
     # A set-aside session keeps its page, so the page has to say so itself --
     # otherwise the numbers on it read exactly like any other session's, which
@@ -1175,6 +1230,7 @@ them; the others are read from the video again.
   <th data-k="drop_speed">racket spd</th>
   <th data-k="contact_ext">contact ext&deg;</th>
   <th data-k="contact_h">contact ht</th>
+  {contact_col}
   <th data-k="toss">toss m</th>
   <th data-k="ball">ball km/h</th>
   <th data-k="speed">peak spd</th>
@@ -1286,6 +1342,7 @@ const COLS = [
   ["trophy_elbow","trophy_elbow",2],["swing","swing",2],["drop","drop",0],
   ["drop_depth","drop_depth",2],["drop_speed","drop_speed",0],
   ["contact_ext","contact_ext",0],["contact_h","contact_h",2],
+  {contact_js}
   ["toss","toss",2],["ball","ball",0],["speed",null,1],
   ["outcome",null,null]
 ];
