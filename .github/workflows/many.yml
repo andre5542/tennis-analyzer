@@ -1,0 +1,69 @@
+name: many
+# Measuring only, never to be merged: how often the installed app fails to analyse one clip,
+# and with what, with and without pull request 7.
+on:
+  push:
+    branches: [trial/release-many]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        ref: [main, claude/resume-analysis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          mkdir -p android/app/src/main/assets out
+          for m in full heavy; do
+            curl -sfL -o android/app/src/main/assets/pose_landmarker_$m.task \
+              https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task
+          done
+          cd android && ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../out/app.apk
+          cd .. && bash android/scripts/test_sign.sh out/app.apk out/app.apk out/signed
+          echo "name=$(echo ${{ matrix.ref }} | tr / -)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ env.name }}", path: out/signed/a.apk, retention-days: 1}
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [main, claude-resume-analysis]
+        n: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "${{ matrix.app }}", path: out}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements.txt}
+      - run: |
+          sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2
+          pip install -r requirements.txt
+          python samples.py fetch pexels-4902139
+      - run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 3000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 android/scripts/many.py out/a.apk data/side_sample-pexels-4902139.mp4 6
