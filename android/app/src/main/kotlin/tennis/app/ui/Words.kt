@@ -4,6 +4,7 @@ import tennis.engine.capture.Framing
 import tennis.engine.metrics.History
 import tennis.engine.metrics.Metrics
 import tennis.engine.metrics.Practice
+import tennis.engine.metrics.Trend
 import tennis.engine.toss.Toss
 import tennis.engine.video.Footage
 import java.text.DateFormat
@@ -146,6 +147,55 @@ object Words {
         if (!r.enough) "It takes ${History.MIN_SERVES} serves to tell a habit from a one-off, and this video has $serves."
         else "Nothing stands out: what is off its target is off by less than your serves vary."
 
+    fun topic(t: Trend.Topic): String = when (t) {
+        Trend.Topic.CONTACT -> "Contact point"
+        Trend.Topic.LEGS -> "Leg drive"
+    }
+
+    fun about(t: Trend.Topic): String = when (t) {
+        Trend.Topic.CONTACT -> "Where the ball is when you hit it. From the side, how far in front of you. From behind, how far to one side."
+        Trend.Topic.LEGS -> "How far your knees bend, filmed from the side. It says more or less, never right or wrong."
+    }
+
+    /** What the top and the bottom of a chart of [id] mean. */
+    fun ends(id: String): Pair<String, String> = when (id) {
+        "min_knee_ang" -> "Straighter legs" to "More bend"
+        "toss_side" -> "Further right" to "Further left"
+        else -> "Further in front" to "Further back"
+    }
+
+    /** Whether the number moved since the first session like this one. Which way, and never whether that is good. */
+    fun trend(id: String, r: Trend.Result): String {
+        val n = r.points.size
+        val up = r.move == Trend.Move.UP
+        val way = when (id) {
+            "min_knee_ang" -> if (up) "Your knees bend less" else "Your knees bend more"
+            "toss_side" -> if (up) "You meet the ball further to the right" else "You meet the ball further to the left"
+            else -> if (up) "You meet the ball further in front" else "You meet the ball further back"
+        }
+        return when (r.move) {
+            Trend.Move.TOO_FEW -> if (n < 2) "This is the first session to show it. Film the next ones the same way to see whether it moves."
+                else "Only two sessions so far. That is too few to tell a change from a good or a bad day."
+            Trend.Move.NONE -> "No clear change since ${day(r.points.first().key.recordedAt)}, over $n sessions. A small one takes more sessions to show."
+            else -> "$way than when you started: by about ${size(id, r.delta)} since ${day(r.points.first().key.recordedAt)}, over $n sessions."
+        }
+    }
+
+    fun lastTime(c: History.Change): String = value(c.id, c.before).let { if (c.clear) "Last time it was $it" else "About the same as last time ($it)" }
+
+    const val NOT_FROM_BEHIND = "From behind, a knee bend hardly shows. Film from the side to follow this one."
+
+    /** Why this session has no number for what is being worked on. */
+    fun noNumber(t: Trend.Topic): String = "This video does not give it: that takes ${History.MIN_SERVES} serves where " +
+        (if (t == Trend.Topic.CONTACT) "the ball can be followed on the toss." else "your legs can be seen.")
+
+    /** The chart for someone who cannot see it. */
+    fun chart(id: String, r: Trend.Result): String = "Chart of ${name(id).replaceFirstChar(Char::lowercase)}, one dot for each of ${r.points.size} sessions, " +
+        "from ${day(r.points.first().key.recordedAt)} to ${day(r.points.last().key.recordedAt)}, oldest first: " +
+        r.points.joinToString(", ") { value(id, it.row.median) } + "."
+
+    private fun size(id: String, v: Double) = value(id, abs(v)).removePrefix("+")
+
     /** What could not be read of the tosses, and what would let it be. Nothing when all were. */
     fun toss(serves: Int, r: Toss.Resolved, metres: Boolean): List<String> {
         val read = r.results.count { it.rejected.isEmpty() }
@@ -182,6 +232,7 @@ object Words {
 
     fun clock(seconds: Double): String = "%d:%04.1f".format(Locale.getDefault(), (seconds / 60).toInt(), seconds % 60)
     fun date(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
+    fun day(ms: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ms))
     fun angle(a: String) = if (a == "rear") "From behind" else "From the side"
     fun serves(n: Int) = if (n == 1) "1 serve" else "$n serves"
 }

@@ -30,6 +30,10 @@ abstract class ByTouch {
     protected fun find(text: String): AccessibilityNodeInfo? =
         nodes(root()).firstOrNull { it.text?.toString()?.startsWith(text) == true }
 
+    /** Whether something on screen now is described to a screen reader this way. */
+    protected fun described(text: String): Boolean =
+        nodes(root()).any { it.contentDescription?.toString()?.startsWith(text) == true }
+
     protected fun waitFor(text: String, seconds: Int = 30): AccessibilityNodeInfo {
         val end = SystemClock.elapsedRealtime() + seconds * 1000
         var way = DOWN

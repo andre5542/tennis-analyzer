@@ -11,11 +11,11 @@ import kotlin.math.hypot
 object History {
     class Key(val id: String, val recordedAt: Long, val angle: String, val rightHanded: Boolean, val algoVersion: Int)
 
-    /** The newest earlier session that can be compared with [current], or null. */
-    fun previous(all: List<Key>, current: Key): Key? = all.filter {
+    /** The earlier sessions that can be compared with [current], oldest first. */
+    fun earlier(all: List<Key>, current: Key): List<Key> = all.filter {
         it.id != current.id && it.recordedAt < current.recordedAt && it.angle == current.angle &&
             it.rightHanded == current.rightHanded && it.algoVersion == current.algoVersion
-    }.maxByOrNull { it.recordedAt }
+    }.sortedBy { it.recordedAt }
 
     /**
      * How a median moved. [clear] is true when it moved by more than the two medians' [Metrics.Row.margin]
