@@ -1,7 +1,9 @@
 package tennis.app
 
+import android.app.UiAutomation
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,6 +41,15 @@ class ScreensTest : ByTouch() {
         tap("From the side")
         waitFor("Height in cm, if you like")
         shoot("2-setup")
+        // Turned on its side to look at the screen, the phone keeps the video and what was chosen.
+        ui.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        SystemClock.sleep(2000)
+        waitFor("My serves.mp4")
+        assertTrue("the angle is forgotten", pressable("Find my serves") != null)
+        shoot("2-setup-turned")
+        ui.setRotation(UiAutomation.ROTATION_FREEZE_0)
+        SystemClock.sleep(2000)
+        waitFor("My serves.mp4")
         tap("Find my serves")
         waitFor("Watching each serve", 120)
         shoot("3-working")
