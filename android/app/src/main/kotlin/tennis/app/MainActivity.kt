@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
+import androidx.core.os.BundleCompat
 import tennis.app.pipeline.Jobs
 import tennis.app.ui.App
 import tennis.app.ui.TennisTheme
@@ -33,7 +34,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Turning the phone makes a new activity: without this the video just shared was gone.
         if (savedInstanceState == null) take(intent)
+        else incoming = BundleCompat.getParcelable(savedInstanceState, INCOMING, Uri::class.java)
         setContent {
             TennisTheme {
                 App(
@@ -46,6 +49,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putParcelable(INCOMING, incoming)
     }
 
     override fun onResume() {
@@ -62,5 +70,9 @@ class MainActivity : ComponentActivity() {
     private fun take(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND)
             incoming = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+    }
+
+    private companion object {
+        const val INCOMING = "incoming"
     }
 }
