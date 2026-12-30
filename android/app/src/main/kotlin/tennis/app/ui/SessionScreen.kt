@@ -1,5 +1,7 @@
 package tennis.app.ui
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,6 +32,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,12 +82,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Unit, onBack: () -> Unit, onDelete: () -> Unit) {
+fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Unit, onCompare: () -> Unit, onBack: () -> Unit, onDelete: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
     val earlier by produceState<List<Session>?>(null, s.id) { value = withContext(Dispatchers.IO) { store.earlier(s) } }
     val before = earlier?.lastOrNull()
     val prefs = prefs(LocalContext.current)
-    var topic by remember { mutableStateOf(Trend.Topic.entries.firstOrNull { it.name == prefs.getString(TOPIC, null) }) }
+    var topic by remember { mutableStateOf(topic(prefs)) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val changes = remember(s, before) {
         before?.let { b -> History.changes(s.comparable(b), b.comparable(s)) }.orEmpty()
@@ -114,6 +117,9 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
                         }
                     }
                 }
+            }
+            if (before != null && s.counted.isNotEmpty()) item {
+                OutlinedButton(onClick = onCompare, Modifier.fillMaxWidth()) { Text("See it beside an earlier session") }
             }
             item { PracticeCard(s, before, topic, onServe) { picking = true } }
             item {
@@ -160,6 +166,11 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
 }
 
 private const val TOPIC = "working_on"
+
+private fun topic(prefs: SharedPreferences) = Trend.Topic.entries.firstOrNull { it.name == prefs.getString(TOPIC, null) }
+
+/** What the player said they are working on, or null. */
+internal fun topic(context: Context): Trend.Topic? = topic(prefs(context))
 
 /** What the player is working on, at the top of every session until they change it. [earlier] is null while it is being read. */
 @Composable
@@ -336,8 +347,7 @@ fun ServeScreen(store: SessionStore, s: Session, number: Int, first: String, onS
                 valueRange = 0f..maxOf(1, v.strip.lastIndex).toFloat())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val fromContact = (frame - v.frames.getValue("contact")) / s.fps
-                Text(if (abs(fromContact) < 0.5 / s.fps) "At contact" else "%.2f s %s contact".format(abs(fromContact), if (fromContact < 0) "before" else "after"),
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(Words.fromContact(fromContact, s.fps), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 FilterChip(selected = lines, onClick = { lines = !lines }, label = { Text("Lines") })
             }
             target?.let {
@@ -395,7 +405,7 @@ fun StillImage(file: File, modifier: Modifier = Modifier, marks: (DrawScope.() -
     }
 }
 
-private fun DrawScope.draw(marks: List<Mark>, cropW: Int) {
+internal fun DrawScope.draw(marks: List<Mark>, cropW: Int) {
     val k = size.width / cropW
     val stroke = 2.dp.toPx()
     for (m in marks) when (m) {

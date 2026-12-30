@@ -82,6 +82,17 @@ abstract class ByTouch {
         SystemClock.sleep(600)
     }
 
+    protected fun texts(): List<String> = nodes(root()).mapNotNull { it.text?.toString() }.toList()
+
+    /** Puts the slider on screen [part] of the way along, as a screen reader does. */
+    protected fun slide(part: Double) {
+        val bar = nodes(root()).first { it.rangeInfo != null }
+        val to = bar.rangeInfo.let { it.min + (it.max - it.min) * part.toFloat() }
+        val args = android.os.Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, to) }
+        check(bar.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, args)) { "the slider does not move" }
+        SystemClock.sleep(600)
+    }
+
     protected fun shoot(name: String) {
         SystemClock.sleep(500)
         shots.mkdirs()

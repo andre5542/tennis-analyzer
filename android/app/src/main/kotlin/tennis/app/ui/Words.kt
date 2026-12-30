@@ -230,6 +230,9 @@ object Words {
         Framing.Advice.GOOD -> "That's right."
     }
 
+    fun fromContact(seconds: Double, fps: Double): String = if (abs(seconds) < 0.5 / fps) "At contact"
+        else "%.2f s %s contact".format(Locale.getDefault(), abs(seconds), if (seconds < 0) "before" else "after")
+
     fun clock(seconds: Double): String = "%d:%04.1f".format(Locale.getDefault(), (seconds / 60).toInt(), seconds % 60)
     fun date(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
     fun day(ms: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ms))

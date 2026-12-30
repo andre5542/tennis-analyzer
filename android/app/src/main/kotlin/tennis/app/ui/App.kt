@@ -64,7 +64,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Which screen is up: a list, a session, or one serve of it. Kept across rotation as plain strings. */
+/** Which screen is up: a list, a session, one serve of it, or it beside an earlier one. Kept across rotation as plain strings. */
 @Composable
 fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit) {
     val context = LocalContext.current
@@ -72,6 +72,7 @@ fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit)
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var serve by rememberSaveable { mutableStateOf<Int?>(null) }
     var moment by rememberSaveable { mutableStateOf("contact") }
+    var comparing by rememberSaveable { mutableStateOf(false) }
     var version by remember { mutableStateOf(0) }          // bumped when the list on disk changes
     // Filming: "" while the camera's place is being chosen, then the angle.
     var filming by rememberSaveable { mutableStateOf<String?>(null) }
@@ -79,7 +80,7 @@ fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit)
 
     // A finished analysis opens itself: it is what the player was waiting for.
     LaunchedEffect(job) {
-        if (job is Jobs.State.Done) { version++; open = job.sessionId; serve = null; Jobs.dismiss(context) }
+        if (job is Jobs.State.Done) { version++; open = job.sessionId; serve = null; comparing = false; Jobs.dismiss(context) }
     }
 
     val session by produceState<Session?>(null, open, version) {
@@ -112,9 +113,13 @@ fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit)
             ServeScreen(store, current, serve!!, moment, onServe = { serve = it },
                 onOut = { store.setOut(current, it); version++ }, onBack = { serve = null })
         }
+        current != null && comparing -> {
+            BackHandler { comparing = false }
+            CompareScreen(store, current, onBack = { comparing = false })
+        }
         current != null -> {
             BackHandler { open = null }
-            SessionScreen(store, current, onServe = { n, at -> serve = n; moment = at }, onBack = { open = null }, onDelete = {
+            SessionScreen(store, current, onServe = { n, at -> serve = n; moment = at }, onCompare = { comparing = true }, onBack = { open = null }, onDelete = {
                 store.delete(current.id)
                 open = null
                 version++
