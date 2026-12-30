@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -219,9 +220,9 @@ private fun TrendChart(id: String, r: Trend.Result, now: String) {
         }
         Text(bottom, style = MaterialTheme.typography.bodySmall, color = faint)
         Row(Modifier.padding(top = 4.dp)) {
-            for (p in listOf(r.points.first(), r.points.last())) {
-                if (p === r.points.last()) Spacer(Modifier.weight(1f))
-                Text("${Words.day(p.key.recordedAt)}: ${Words.value(id, p.row.median)}", style = MaterialTheme.typography.bodySmall)
+            for ((p, side) in listOf(r.points.first() to TextAlign.Start, r.points.last() to TextAlign.End)) {
+                Text("${Words.day(p.key.recordedAt)}\n${Words.value(id, p.row.median)}", Modifier.weight(1f), textAlign = side,
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
         Text((if (r.points.last().key.id == now) "The full dot is this session. " else "") + "The line through a dot is its margin of error.",
