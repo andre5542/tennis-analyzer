@@ -1,0 +1,35 @@
+name: Promote release
+
+# Makes a Nightly of the app (android-release.yml) the stable release: the one
+# marked Latest, which Obtainium offers without "Include prereleases". The file
+# stays the same, only its label changes.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to promote, like v0.1.12 (empty = the newest Nightly)
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Promote
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '[.[] | select(.prerelease and (.draft | not))] | sort_by(.created_at) | last | .tag_name // empty')
+          fi
+          [ -n "$TAG" ] || { echo "::error::There is no Nightly to promote."; exit 1; }
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest --title "Tennis Analysis ${TAG#v}"
+          echo "$TAG is now the stable release."

@@ -30,7 +30,12 @@ Keep the file and the password somewhere safe: GitHub never shows a secret
 again, and without the key every phone has to uninstall once more, which erases
 its saved sessions.
 
-A build is made by pushing a tag that starts with `app-`. The key is only ever
-given to one job of that build, which runs
-`scripts/sign.sh` and nothing from the build.
+Then start the first Nightly: Actions, `android release`, **Run workflow**, on
+`main`. After that, every change to `android/` on `main` makes one. A tag that
+starts with `app-` still builds a signed app, without a release.
+
+The key is only ever given to one job, and only for `main` and those tags. That
+job runs `scripts/sign.sh` and nothing from the build. A second job publishes
+the signed file and never sees the key. It publishes nothing that was signed
+with a temporary key.
 
