@@ -84,6 +84,7 @@ vetted ones and keeps the reports as a build artifact.
 .venv/bin/python review.py  data/VIDEO.mp4 --metric trophy_elbow
 .venv/bin/python progress.py                                   # across sessions
 .venv/bin/python correlate.py data/VIDEO.mp4                   # what goes with a faster ball
+.venv/bin/python correlate.py data/VIDEO.mp4 --against outcome # or with a serve that goes in
 .venv/bin/python checkfootage.py test30.mp4 test240.mp4        # is this recording mode usable
 .venv/bin/python checkcontact.py data/VIDEO.mp4                # is contact landing on the ball
 .venv/bin/python slowmo.py  data/VIDEO.mp4 --serves 30 --crop
@@ -113,7 +114,8 @@ serve_metrics.csv the same numbers per serve, for correlate.py and anything
                   later -- the page's own SERVES literal used to be scraped
 toss.csv          per-serve toss apex height and placement
 ballspeed.csv     outgoing ball speed per serve (side footage only)
-outcomes.csv      fault / exceptional / unknown, from the post-serve gesture
+outcomes.csv      fault / good / exceptional, or blank, from the post-serve
+                  gesture; rows with `source` set to manual are yours and kept
 labels.csv        blank template - fill in flat/slice/kick to regroup sheets
 reject.txt        serve numbers that are not serves, one fact per session;
                   written by hand, read by every script, `#` starts a note

@@ -206,7 +206,8 @@ const localStorage = {
 function Image() { return {set src(v) {}}; }
 function confirm() { return true; }
 const URL = {createObjectURL: () => "blob:x"};
-function Blob() {}
+let blobText = "";                 // what the last download would have saved
+function Blob(parts) { blobText = parts.join(""); }
 // window IS the global object, as in a browser. The page assigns
 // window.stopPlay and then calls a bare stopPlay(), which only resolves if
 // the two are the same object -- node's module scope would not give it that.
@@ -674,7 +675,7 @@ check("'no signal' overrides a detected outcome instead of clearing it", () => {
   if (outcomeOf(s) !== "")
     throw new Error("none should read as empty, got " + outcomeOf(s));
   setOutcome(null);
-  if (outcomeOf(s) !== (s.outcome || ""))
+  if (outcomeOf(s) !== (s.outcome_read ?? s.outcome ?? ""))
     throw new Error("clearing should restore the auto value, got "
                     + outcomeOf(s));
 });
@@ -697,8 +698,41 @@ check("outcome hotkeys are wired and none throws", () => {
   }
 });
 
-check("outcomes.csv can be downloaded", () => {
+// `source` is what stops outcomes.py from reading a corrected serve again, so
+// a correction that leaves without it is lost at the next analysis.
+check("the downloaded outcomes.csv says which rows are yours", () => {
+  const row = n => blobText.split("\n").find(l => l.startsWith(n + ","));
+  const s = SERVES.find(x => typeof x.outcome_read !== "string");
+  openDetail(s.n);
+  setOutcome("none");
   document.getElementById("dlo").onclick();
+  if (!blobText.startsWith("serve,outcome,source,read\n"))
+    throw new Error("header is " + blobText.split("\n")[0]);
+  if (row(s.n) !== `${s.n},,manual,${s.outcome || ""}`)
+    throw new Error("corrected row is " + row(s.n));
+  setOutcome(null);
+  document.getElementById("dlo").onclick();
+  if (row(s.n) !== `${s.n},${s.outcome},auto,${s.outcome}`)
+    throw new Error("uncorrected row is " + row(s.n));
+});
+
+check("a correction from an earlier outcomes.csv is still yours", () => {
+  const s = SERVES.find(x => typeof x.outcome_read === "string");
+  if (!s) return "skipped: no corrected serve in this session";
+  const row = () => { document.getElementById("dlo").onclick();
+    return blobText.split("\n").find(l => l.startsWith(s.n + ",")); };
+  delete MYOUT[s.n];                          // a browser that never saw it
+  openDetail(s.n);
+  if (!document.getElementById("doutcome").textContent.includes("(yours)"))
+    throw new Error("shown as read from the video");
+  if (row() !== `${s.n},${s.outcome},manual,${s.outcome_read}`)
+    throw new Error("downloaded as " + row());
+  key("9");                                   // back to auto
+  if (outcomeOf(s) !== s.outcome_read || outcomeByHand(s))
+    throw new Error("9 did not go back to what was read");
+  if (row() !== `${s.n},${s.outcome_read},auto,${s.outcome_read}`)
+    throw new Error("then downloaded as " + row());
+  delete MYOUT[s.n];
 });
 
 // The shading is scaled by an IQR the page computes itself, and the number
@@ -1082,6 +1116,46 @@ there is no footage.
     return out
 
 
+def run_synthetic_report() -> bool:
+    """The serve page on made-up serves, for the same reason."""
+    import types
+    import numpy as np
+    import report
+    from tennis import pose
+    xy = np.random.default_rng(7).uniform(50, 350, (40, 33, 2)).astype(np.float32)
+    marks = {"trophy": 112, "racket_drop": 120, "contact": 130, "follow_through": 136}
+    frames = {k: [f"{k}.jpg"] for k in marks}
+
+    def strip(who: str) -> dict:
+        return {"first": 100, "paths": [f"{who}/f_{i}.jpg" for i in range(100, 140)]}
+
+    def landmarks() -> dict:
+        return pose.strip_landmarks(xy, 100, list(range(100, 140)),
+                                    (0, 0, 400, 400), (400, 400))
+
+    serves = []
+    for n in range(1, 9):
+        s = {k: 1.0 + n / 10 for k, _, _ in report.SUMMARY_METRICS}
+        serves.append({**s, "n": n, "t": 10.0 * n, "label": "", "shallow": False,
+                       "outcome": ["good", "fault", ""][n % 3], "outcome_read": None,
+                       "checkpoints": marks, "frames": frames, "annotated": {},
+                       "strip": strip(f"s{n}"), "pose": landmarks(), "slowmo": None,
+                       "ref": None, "ref_group": "", "export": None, "coach": "pro"})
+    serves[3].update(outcome="fault", outcome_read="good")      # corrected earlier
+    report._pick_references(serves)
+    coach = {"name": "pro", "type": "", "slow_known": False, "caveat": "",
+             "source": "", "note": "", "slow": 1.0, "real_fps": 30.0,
+             "checkpoints": marks, "strip": {**strip("pro"), "pose": landmarks()},
+             "frames": {k: {"plain": f"{k}.jpg", "annotated": f"{k}_a.jpg"}
+                        for k in marks}}
+    info = types.SimpleNamespace(stem="side_20300105_1200", angle="side", fps=30.0,
+                                 width=1080, height=1920)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "synthetic"
+        out.mkdir()
+        return run(report._write_html(info, out, serves, {"pro": coach}))
+
+
 def run_synthetic_index() -> bool:
     import index
     with tempfile.TemporaryDirectory() as tmp:
@@ -1100,6 +1174,7 @@ def main(argv: list[str]) -> int:
     # The front page's script needs no footage, so it always runs, on a
     # synthetic set of sessions as well as on the real one when present.
     ok = run_synthetic_index()
+    ok = run_synthetic_report() and ok
     if not reports:
         # Reports are built from footage, which is never in the repo, so a
         # fresh checkout or CI has nothing to drive. That is a skip, not a

@@ -16,6 +16,8 @@ being made too briefly or not high enough, and that is worth knowing before a
 whole session of labels is quietly lost.
 
 Writes outcomes.csv, which `report.py` shows and `review.py` can weight by.
+A row corrected by hand in the report is kept: `source` says who decided, as in
+labels.csv, and `read` is what the video said either way.
 """
 from __future__ import annotations
 
@@ -28,6 +30,52 @@ from pathlib import Path
 from tennis import gesture, pose, videoio
 
 ROOT = Path(__file__).parent
+
+
+def by_hand(row: dict) -> bool:
+    """Did a person decide this row? Read the same way as in labels.csv: with no
+    `source` it counts as the detector's."""
+    return (row.get("source") or "auto").strip().lower() != "auto"
+
+
+def corrections(path: Path, detected: dict[int, set[str]]) -> dict[int, str]:
+    """serve -> outcome for the rows of an earlier outcomes.csv set by hand.
+
+    The report used to download only serve and outcome, with nothing to say
+    which rows were corrected. In such a file it is the ones that differ from
+    what the detector reads.
+    """
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    old_download = bool(rows) and "source" not in rows[0] \
+        and "racket_arm_held_s" not in rows[0]
+    out = {}
+    for r in rows:
+        n, label = int(r["serve"]), (r.get("outcome") or "").strip()
+        if by_hand(r) or (old_download and n in detected
+                          and label not in detected[n]):
+            out[n] = label
+    return out
+
+
+def write_csv(dest: Path, results: list, mine: dict[int, str]) -> Path:
+    """One row a serve, `mine` over what was read. A corrected serve this run
+    did not see keeps its row, or it would be lost if the serve came back."""
+    with dest.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["serve", "outcome", "racket_arm_held_s",
+                    "toss_arm_held_s", "both_arms_held_s", "rejected",
+                    "source", "read"])
+        for g in results:
+            n = g.serve_index
+            w.writerow([n, mine.get(n, g.label), round(g.held_s, 2),
+                        round(g.toss_held_s, 2), round(g.both_held_s, 2),
+                        g.rejected, "manual" if n in mine else "auto", g.label])
+        for n in sorted(set(mine) - {g.serve_index for g in results}):
+            w.writerow([n, mine[n], "", "", "", "", "manual", ""])
+    return dest
 
 
 def main() -> int:
@@ -60,6 +108,7 @@ def main() -> int:
     hold = gesture.hold_for(info.angle)
 
     results = []
+    detected: dict[int, set[str]] = {}
     # The next serve's contact bounds each window: its toss is an extended arm
     # over the head, which outscores any deliberate signal. See gesture.read.
     order = sorted(cp)
@@ -73,6 +122,10 @@ def main() -> int:
                          angle=info.angle,
                          right_handed=not args.left_handed)
         results.append(g)
+        # Right-handed as well, because analyse.py never passed the hand on, so
+        # that is what a left-hander's older file holds.
+        detected[n] = {g.label, gesture.read(
+            tr, cp[n], next_contact_frame=following[n], angle=info.angle).label}
         if args.verbose and (g.label or g.rejected or g.closest_s > 0.1):
             what = g.label or g.rejected or "near miss"
             print(f"  serve {n:3d}: {what:16} held: racket {g.held_s:.2f}s  "
@@ -98,14 +151,11 @@ def main() -> int:
               f"introduced simply has none.")
 
     dest = out_dir / "outcomes.csv"
-    with dest.open("w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["serve", "outcome", "racket_arm_held_s",
-                    "toss_arm_held_s", "both_arms_held_s", "rejected"])
-        for g in results:
-            w.writerow([g.serve_index, g.label, round(g.held_s, 2),
-                        round(g.toss_held_s, 2), round(g.both_held_s, 2),
-                        g.rejected])
+    mine = corrections(dest, detected)
+    if mine:
+        print(f"\n  {len(mine)} corrected by hand, kept: "
+              + ", ".join(f"#{n} {mine[n] or 'no signal'}" for n in sorted(mine)))
+    write_csv(dest, results, mine)
     print(f"\n  {dest}")
     return 0
 
