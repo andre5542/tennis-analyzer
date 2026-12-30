@@ -38,6 +38,8 @@ files are the desktop's (`serves.csv`, `checkpoints.csv`, `serve_metrics.csv`,
 Each metric knows which camera angles it means anything at (`Metrics.LABELS`),
 and history only compares sessions filmed from the same angle and read by the
 same version. A change is one bigger than both medians' margins of error.
+What the player is working on is followed over all those sessions with a line
+through their medians (`Trend.kt`), and says which way it went, not whether that is good.
 
 ## Checked against the desktop
 

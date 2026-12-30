@@ -62,6 +62,8 @@ class Session(
 
     val counted get() = serves.filter { it.number !in out }
 
+    val key get() = History.Key(id, recordedAt, setup.angle, setup.rightHanded, algoVersion)
+
     /** The same session with other serves taken out, its usual numbers worked out again from the rest. */
     fun without(out: Set<Int>): Session {
         val rows = Metrics.summarise(serves.filter { it.number !in out }.map { it.values }, setup.angle, margins)
@@ -170,12 +172,11 @@ class SessionStore(private val root: File) {
     /** Newest first. */
     fun list(): List<Session> = root.listFiles().orEmpty().mapNotNull { load(it.name) }.sortedByDescending { it.recordedAt }
 
-    /** The last earlier session this one can fairly be compared with. */
-    fun previous(s: Session): Session? {
-        fun key(x: Session) = History.Key(x.id, x.recordedAt, x.setup.angle, x.setup.rightHanded, x.algoVersion)
-        val all = list()
+    /** The earlier sessions this one can fairly be compared with, oldest first. */
+    fun earlier(s: Session): List<Session> {
         // One with too few serves has no usual serve to compare with.
-        return History.previous(all.filter { it.metrics.isNotEmpty() }.map(::key), key(s))?.let { k -> all.first { it.id == k.id } }
+        val all = list().filter { it.metrics.isNotEmpty() }.associateBy { it.id }
+        return History.earlier(all.values.map { it.key }, s.key).map { all.getValue(it.id) }
     }
 
     /** Where the player stood the last time the phone stood [setup]'s way, held upright as it is for filming. */

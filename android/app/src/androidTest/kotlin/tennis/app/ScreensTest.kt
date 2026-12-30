@@ -104,6 +104,46 @@ class ScreensTest : ByTouch() {
         waitFor("Compared with")
         waitFor("Was ")
         shoot("8-compared")
+
+        // Seven sessions with a little more bend each time, and a contact point that only wanders.
+        val reach = listOf(0.21, 0.30, 0.18, 0.27, 0.22, 0.29, 0.23)
+        for (i in 0..6) {
+            val o = org.json.JSONObject(today.toString()).put("recorded_at", now.recordedAt - (6 - i) * 7L * 24 * 3600 * 1000)
+            if (i < 6) o.put("id", "side_week_$i")
+            o.getJSONArray("metrics").let { a ->
+                for (j in 0 until a.length()) a.getJSONObject(j).let {
+                    when (it.getString("id")) {
+                        "min_knee_ang" -> it.put("median", 128.0 - 2.5 * i + i % 2).put("iqr", 6.0)
+                        "toss_forward" -> it.put("median", reach[i]).put("iqr", 0.12)
+                    }
+                }
+            }
+            if (i < 6) store.dir(now.id).copyRecursively(store.dir("side_week_$i"), overwrite = true)
+            store.save(tennis.app.store.Session.fromJson(o))
+        }
+        store.dir("side_last_month").deleteRecursively()
+        tap("Back")
+        waitFor("Analyse a video")
+        tap("3 serves")
+        tap("Working on something else?")
+        waitFor("What are you working on?")
+        shoot("12-pick")
+        tap("Leg drive")
+        waitFor("Working on: leg drive")
+        waitFor("Your knees bend more than when you started")
+        waitFor("Only fair if the phone stood in the same place")
+        assertTrue("the chart is not said aloud", described("Chart of deepest knee bend, one dot for each of 7 sessions"))
+        shoot("13-leg-drive")
+        tap("Change")
+        tap("Contact point")
+        waitFor("No clear change since")
+        waitFor("Only fair if the phone stood in the same place")
+        shoot("14-contact-point")
+        // Picked once: still there on the way back in.
+        tap("Back")
+        waitFor("Analyse a video")
+        tap("3 serves")
+        waitFor("Working on: contact point")
     }
 
     /** Libraries ask for the network; the installed app must not have it. */

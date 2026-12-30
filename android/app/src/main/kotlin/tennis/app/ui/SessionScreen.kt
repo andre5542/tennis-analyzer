@@ -53,7 +53,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,6 +68,7 @@ import tennis.app.store.SessionStore
 import tennis.engine.metrics.History
 import tennis.engine.metrics.Metrics
 import tennis.engine.metrics.Practice
+import tennis.engine.metrics.Trend
 import tennis.engine.overlay.Mark
 import tennis.engine.overlay.Overlay
 import java.io.File
@@ -76,7 +81,11 @@ import kotlin.math.sin
 @Composable
 fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Unit, onBack: () -> Unit, onDelete: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    val before by produceState<Session?>(null, s.id) { value = withContext(Dispatchers.IO) { store.previous(s) } }
+    val earlier by produceState<List<Session>?>(null, s.id) { value = withContext(Dispatchers.IO) { store.earlier(s) } }
+    val before = earlier?.lastOrNull()
+    val prefs = prefs(LocalContext.current)
+    var topic by remember { mutableStateOf(Trend.Topic.entries.firstOrNull { it.name == prefs.getString(TOPIC, null) }) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     val changes = remember(s, before) {
         before?.let { b -> History.changes(s.comparable(b), b.comparable(s)) }.orEmpty()
     }
@@ -86,6 +95,7 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
                 Text("${Words.serves(s.counted.size)}, ${Words.angle(s.setup.angle).lowercase()}", style = MaterialTheme.typography.titleLarge)
                 Text("Tap one to see its four moments.", style = MaterialTheme.typography.bodyMedium)
             }
+            topic?.let { t -> item { WorkingOnCard(s, earlier, t, changes) { picking = true } } }
             if (s.warnings.isNotEmpty()) item {
                 Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -105,7 +115,7 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
                     }
                 }
             }
-            item { PracticeCard(s, before, onServe) }
+            item { PracticeCard(s, before, topic, onServe) { picking = true } }
             item {
                 Text("Your usual serve", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 Text(
@@ -135,18 +145,102 @@ fun SessionScreen(store: SessionStore, s: Session, onServe: (Int, String) -> Uni
         confirmButton = { TextButton(onClick = { asking = false; onDelete() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep") } },
     )
+    if (picking) AlertDialog(
+        onDismissRequest = { picking = false },
+        title = { Text("What are you working on?") },
+        text = {
+            fun pick(t: Trend.Topic?) { topic = t; prefs.edit().putString(TOPIC, t?.name).apply(); picking = false }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (t in Trend.Topic.entries) Choice(Words.topic(t), Words.about(t), topic == t) { pick(t) }
+                Choice("Let the app choose", "Whatever is furthest off its target in each session.", topic == null) { pick(null) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { picking = false }) { Text("Close") } },
+    )
+}
+
+private const val TOPIC = "working_on"
+
+/** What the player is working on, at the top of every session until they change it. [earlier] is null while it is being read. */
+@Composable
+private fun WorkingOnCard(s: Session, earlier: List<Session>?, topic: Trend.Topic, changes: Map<String, History.Change>, onPick: () -> Unit) {
+    val id = topic.id(s.setup.angle)
+    val r = remember(s, earlier, topic) { earlier?.let { e -> Trend.of(topic, (e + s).map { x -> x.key to x.metrics.map { it.toRow() } }, s.key) } }
+    val here = r?.points?.lastOrNull()?.takeIf { it.key.id == s.id }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Working on: ${Words.topic(topic).lowercase()}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onPick) { Text("Change") }
+            }
+            if (id == null) Text(Words.NOT_FROM_BEHIND)
+            if (id == null || r == null) return@Column
+            if (here == null) Text(Words.noNumber(topic))
+            else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Words.name(id), Modifier.weight(1f))
+                    Text(Words.value(id, here.row.median), style = MaterialTheme.typography.titleLarge)
+                    Text("  " + Words.spread(id, here.row.iqr), style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(Words.trend(id, r), fontWeight = FontWeight.SemiBold)
+            }
+            if (r.points.size > 1) {
+                TrendChart(id, r, s.id)
+                changes[id]?.let { Text(Words.lastTime(it) + ".", style = MaterialTheme.typography.bodyMedium) }
+                Text("Only fair if the phone stood in the same place, at the same height, each time.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** One dot a session, evenly spaced. This session's is told apart by being full and larger, not by its colour. */
+@Composable
+private fun TrendChart(id: String, r: Trend.Result, now: String) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val faint = MaterialTheme.colorScheme.onSurfaceVariant
+    val (top, bottom) = Words.ends(id)
+    val said = Words.chart(id, r)
+    Column(Modifier.clearAndSetSemantics { contentDescription = said }) {
+        Text(top, style = MaterialTheme.typography.bodySmall, color = faint)
+        Canvas(Modifier.fillMaxWidth().height(110.dp).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val rows = r.points.map { it.row }
+            val low = rows.minOf { it.median - it.margin }
+            val high = rows.maxOf { it.median + it.margin }
+            fun at(i: Int, v: Double) = Offset(size.width * i / rows.lastIndex, size.height * (if (high > low) (high - v) / (high - low) else 0.5).toFloat())
+            r.points.forEachIndexed { i, p ->
+                val dot = at(i, p.row.median)
+                val radius = (if (p.key.id == now) 6 else 4).dp.toPx()
+                val m = p.row.margin
+                // In two halves that stop at the dot, so that a hollow one stays hollow.
+                for ((end, side) in listOf(at(i, p.row.median + m) to -1, at(i, p.row.median - m) to 1)) {
+                    if (abs(end.y - dot.y) > radius) drawLine(faint, dot + Offset(0f, side * radius), end, 1.dp.toPx())
+                }
+                if (p.key.id == now) drawCircle(ink, radius, dot) else drawCircle(ink, radius, dot, style = Stroke(2.dp.toPx()))
+            }
+        }
+        Text(bottom, style = MaterialTheme.typography.bodySmall, color = faint)
+        Row(Modifier.padding(top = 4.dp)) {
+            for ((p, side) in listOf(r.points.first() to TextAlign.Start, r.points.last() to TextAlign.End)) {
+                Text("${Words.day(p.key.recordedAt)}\n${Words.value(id, p.row.median)}", Modifier.weight(1f), textAlign = side,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text((if (r.points.last().key.id == now) "The full dot is this session. " else "") + "The line through a dot is its margin of error.",
+            style = MaterialTheme.typography.bodySmall, color = faint)
+    }
 }
 
 /** One thing to work on, because two are none: the rest is a line. */
 @Composable
-private fun PracticeCard(s: Session, before: Session?, onServe: (Int, String) -> Unit) {
+private fun PracticeCard(s: Session, before: Session?, topic: Trend.Topic?, onServe: (Int, String) -> Unit, onPick: () -> Unit) {
     val r = remember(s, before) {
         Practice.report(s.metrics.map { it.toRow() }, before?.comparable(s), s.setup.angle, s.fps, before?.fps ?: s.fps)
     }
     val first = r.practise.firstOrNull()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("What to practise", style = MaterialTheme.typography.titleMedium)
+            // With something of the player's own above, this is only what else shows.
+            Text(if (topic == null) "What to practise" else "What the app would pick", style = MaterialTheme.typography.titleMedium)
             if (first == null) Text(Words.nothingToPractise(s.counted.size, r))
             else {
                 val d = Words.drill(first)
@@ -167,6 +261,7 @@ private fun PracticeCard(s: Session, before: Session?, onServe: (Int, String) ->
             }
             if (r.unjudged.isNotEmpty()) Text("Not judged at ${s.fps.roundToInt()} frames a second: " +
                 r.unjudged.joinToString(", ") { Words.name(it).replaceFirstChar(Char::lowercase) } + ".", style = MaterialTheme.typography.bodySmall)
+            if (topic == null) TextButton(onClick = onPick, contentPadding = PaddingValues(0.dp)) { Text("Working on something else? Pick it") }
         }
     }
 }
@@ -182,7 +277,7 @@ private fun UsualRow(r: MetricRow, change: History.Change?) = Column {
     }
     Text(Words.hint(r.id), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (change != null) Text(
-        if (change.clear) "Was ${Words.value(r.id, change.before)}" else "About the same as last time (${Words.value(r.id, change.before)})",
+        if (change.clear) "Was ${Words.value(r.id, change.before)}" else Words.lastTime(change),
         style = MaterialTheme.typography.bodySmall,
         fontWeight = if (change.clear) FontWeight.SemiBold else FontWeight.Normal,
         color = if (change.clear) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
