@@ -105,5 +105,20 @@ cd android
 ./gradlew :app:installDebug                # a phone with USB debugging on
 ```
 
-An installable build comes from the `android release` workflow, by pushing a tag
-that starts with `app-`. `android/SIGNING.md` says how it is signed.
+## Installing it, and its updates
+
+Every change to `android/` on `main` publishes a Nightly, a pre-release on
+GitHub. The `Promote release` workflow makes a Nightly the stable release. This
+needs the signing key once (`android/SIGNING.md`). Without it, nothing is
+published.
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs the app and its
+updates:
+
+1. In Obtainium, tap **Add App** and paste
+   `https://github.com/andre5542/tennis-analyzer`.
+2. For Nightlies, turn on **Include prereleases**. Leave it off for stable only.
+3. Tap **Add**, then **Install**.
+
+A build with `-temporary-key` in its version cannot be updated. Uninstall it
+before the first Nightly. That erases its saved sessions.
