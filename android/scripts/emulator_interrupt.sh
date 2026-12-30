@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stops an analysis for real, three ways, and checks that it still ends the same as one left alone.
+# Stops an analysis for real, four ways, and checks that it still ends the same as one left alone.
 # Runs after emulator_pose.sh, on the same emulator: it compares with a session that left there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,6 +24,7 @@ within() {      # seconds, then what must become true
   done
 }
 gone() { [ -z "$(pid)" ]; }
+lost_decoder() { adb logcat -d -s AnalyseService:W | grep "decoder lost, 1 in a row" > /dev/null; }
 other_than() { local p; p=$(pid); [ -n "$p" ] && [ "$p" != "$1" ]; }
 open_app() { adb shell am start -W -n $app/.MainActivity > /dev/null; }
 
@@ -39,7 +40,16 @@ open_app
 within 120 have "work/*/serve-002.bin"
 adb exec-out screencap -p > $shots/r-picked-up.png
 
-say "2. killed from outside, with the app off the screen"
+say "2. only the video decoder is killed, in the third serve"
+p=$(pid)
+adb shell "su 0 sh -c 'ps -A -o PID,NAME | grep -E \"media.c2|media.swcodec\"'"
+adb shell "su 0 sh -c 'kill -9 \$(ps -A -o PID,NAME | grep -E \"media.c2|media.swcodec\" | sed \"s/^ *//;s/ .*//\")'"
+within 30 lost_decoder
+sleep 10
+[ "$(pid)" = "$p" ] || { say "the app went down with it"; exit 1; }
+if have "work/*/serve-003.bin"; then say "stopped too late"; exit 1; fi
+
+say "3. killed from outside, with the app off the screen"
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 p=$(pid)
@@ -48,7 +58,7 @@ within 90 other_than "$p"
 say "the system started it again by itself: $p, now $(pid)"
 within 120 have "work/*/toss-001.bin"
 
-say "3. force-stopped while following the ball, which the system does not undo"
+say "4. force-stopped while following the ball, which the system does not undo"
 adb shell am force-stop $app
 sleep 5
 gone || { say "still running"; exit 1; }

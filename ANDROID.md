@@ -50,7 +50,8 @@ a silent clip is searched for serves) and the ball seen on each toss
 (`SavedWork.kt`). The videos asked for are there too, in `queue.json`.
 
 The analysis goes on when the system starts the service again, or else when the app
-is next opened, and loses the serve it was in at most. Sound, checkpoints, numbers
+is next opened, and loses the serve it was in at most. The phone can also stop the
+video decoder alone, which runs outside the app: then it goes on by itself. Sound, checkpoints, numbers
 and pictures are quick and are made again from the start. Two things make the result
 the same as without a stop: only raw readings are kept, never anything worked out
 from them, and the pose tracker starts afresh for each piece, because it carries
@@ -74,9 +75,9 @@ The rule is that the port reproduces the desktop's numbers on the same input.
   public stock footage in the app and with Python, and compares them
   (`pose_parity.py`, `clip_parity.py`). It costs 20 to 35 minutes, so it starts
   only when a pull request gets the label `emulator`. The same run stops an
-  analysis for real, killed from inside, killed from outside and force-stopped,
-  damages what it saved, and wants the same session, byte for byte, as when it is
-  left alone (`emulator_interrupt.sh`).
+  analysis for real (killed from inside, its decoder killed, killed from outside,
+  force-stopped), damages what it saved, and wants the same session, byte for byte,
+  as when it is left alone (`emulator_interrupt.sh`).
 
 Two differences are deliberate. The port has no racket detector, so it has no
 racket-head metrics and finds the drop from elbow flexion. And it measures the
