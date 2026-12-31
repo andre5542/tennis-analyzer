@@ -1,7 +1,10 @@
 package tennis.app
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -18,7 +21,10 @@ import java.io.File
 /** A side view and a rear view brought home together: the second waits, and starts by itself. */
 @RunWith(AndroidJUnit4::class)
 class QueueTest : ByTouch() {
-    @After fun letGo() { Jobs.hold = false }
+    @After fun letGo() {
+        Jobs.hold = false
+        if (Build.VERSION.SDK_INT >= 35) shell("device_config delete activity_manager $ALLOWANCE")
+    }
 
     @Test
     fun theSecondVideoWaitsItsTurn() {
@@ -87,6 +93,35 @@ class QueueTest : ByTouch() {
         assertTrue(Jobs.left(target).isEmpty())
     }
 
+    /** Android 15 and later stop this kind of work after six hours off screen. Here, after ten seconds. */
+    @Test
+    fun theDaysWorthRunsOut() {
+        assumeTrue(Build.VERSION.SDK_INT >= 35)
+        assumeTrue(inst.context.assets.list("")?.contains(CLIP) == true)
+        val side = File(target.cacheDir, "side.mp4")
+        inst.context.assets.open(CLIP).use { i -> side.outputStream().use { i.copyTo(it) } }
+        shell("device_config put activity_manager $ALLOWANCE 10000")
+        Jobs.hold = true
+        open()
+        waitFor("Film a session")
+        inst.runOnMainSync { Jobs.start(target, Jobs.Request(Uri.fromFile(side), "long.mp4", 0, "20300101_0000", Setup("side", true))) }
+        waitFor("long.mp4")
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        until(90) { Jobs.state is Jobs.State.Idle }
+        assertEquals(listOf("long.mp4"), Jobs.left(target).map { it.title })
+
+        // A service that does not stop in time brings the app down ten seconds later.
+        SystemClock.sleep(15_000)
+        open()
+        until { (Jobs.state as? Jobs.State.Running)?.title == "long.mp4" }
+        // And it is not refused: the player being back gives a new allowance.
+        SystemClock.sleep(3000)
+        assertTrue("${Jobs.state}", Jobs.state is Jobs.State.Running)
+        tap("Stop")
+        until { Jobs.state is Jobs.State.Idle }
+        assertTrue(Jobs.left(target).isEmpty())
+    }
+
     /** What cannot be gone on with says so once, and is not tried again each time the app is opened. */
     @Test
     fun whatCannotGoOnSaysSo() {
@@ -117,5 +152,11 @@ class QueueTest : ByTouch() {
         while (!what()) { assertTrue("still ${Jobs.state}", SystemClock.elapsedRealtime() < end); SystemClock.sleep(200) }
     }
 
-    private companion object { const val CLIP = "clip.mp4" }
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
+
+    private companion object {
+        const val CLIP = "clip.mp4"
+        const val ALLOWANCE = "media_processing_fgs_timeout_duration"
+    }
 }
