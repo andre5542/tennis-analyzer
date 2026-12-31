@@ -40,6 +40,8 @@ clips/
 *.[bB][mM][pP]
 *.[tT][iI][fF]
 *.[tT][iI][fF][fF]
+# Except the README's pictures, which come from free stock clips (README.md).
+!docs/pictures/*.jpg
 
 # Analysis of a specific player's serve - not documentation of the pipeline
 FINDINGS.md

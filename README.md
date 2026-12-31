@@ -7,6 +7,38 @@ metrics.
 No GPU. An 8-minute video costs ~45 s for segmentation and ~7 min for pose.
 Everything downstream re-runs in seconds from cache.
 
+**The Android APK is untested for now.** It works in an emulator. It has not
+finished an analysis on a real phone yet. See [the app](#android-app).
+
+## What it looks like
+
+The report opens one serve at a time. Your serve is on the left. A clip to
+compare with is on the right, and one slider moves both.
+
+![The report on a computer: two serves side by side at the trophy position, with the skeleton drawn on each](docs/pictures/serve-compared.jpg)
+
+Each checkpoint shows what was measured. These are three of the four.
+
+![Three checkpoints of one serve, in order: trophy, contact and follow-through, with the measured lines and angles](docs/pictures/checkpoints.jpg)
+
+The front page has one row for each session. `n=1` means that the number comes
+from one serve.
+
+![The list of sessions filmed from the side, with six measures for each](docs/pictures/sessions.jpg)
+
+The Android app, in an emulator:
+
+![Four screens of the Android app, in order: a new session, what it says about the video, the contact point, and the numbers at trophy](docs/pictures/android-app.jpg)
+
+The numbers are real results from two free clips by Antoni Shkraba on Pexels:
+[4902139](https://www.pexels.com/video/a-tennis-player-practicing-his-serve-4902139/)
+and
+[4902145](https://www.pexels.com/video/a-tennis-layer-serving-the-ball-from-the-baseline-4902145/)
+([Pexels License](https://www.pexels.com/license/)). Each clip has one serve at
+25 fps. That is too little for ball speed, for toss height, or for a change
+between sessions, so the pictures do not show them. On these clips, the racket
+drop numbers also change from one run to the next.
+
 ## Setup
 
 ```bash
@@ -507,6 +539,9 @@ tennis/
 ```
 
 ## Android app
+
+**The APK is untested for now.** It works in an emulator, on short public clips.
+It has not finished an analysis on a real phone yet.
 
 `android/` holds a native port that runs on the phone alone: film or import a
 session, get the serves, the checkpoint frames and the numbers. `ANDROID.md`
