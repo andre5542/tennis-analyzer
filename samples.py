@@ -90,6 +90,17 @@ def _mixkit(vid: int, slug: str, title: str, **kw) -> Sample:
 # 10340706, 10340710, 10340712 and mixkit 878, all front-on or turned by the
 # probe's reading -- worth a look, not worth fetching by default.
 SAMPLES: list[Sample] = [
+    _pexels(4902137, "a-man-serving-a-tennis-ball-in-from-the-baseline", "x"),
+    _pexels(4902164, "a-tennis-player-serving-ball-from-the-baseline", "x"),
+    _pexels(4902145, "a-tennis-layer-serving-the-ball-from-the-baseline", "x"),
+    _pexels(4902142, "a-tennis-player-practicing-in-a-clay-court", "x"),
+    _pexels(4902138, "a-tennis-player-warming-up-for-practice", "x"),
+    _pexels(31990906, "dynamic-tennis-practice-at-sunset", "x"),
+    _pexels(5730503, "silhouette-of-a-man-practicing-tennis", "x"),
+    _pexels(38592219, "female-tennis-player-prepares-for-serve-outdoors", "x"),
+    _pexels(10340699, "man-hitting-tennis-ball", "x"),
+    Sample(id="commons-0saque", title="0SAQUE", page="", licence="", url="https://commons.wikimedia.org/wiki/Special:FilePath/0SAQUE.ogv"),
+    Sample(id="commons-saque", title="Saque con pelota", page="", licence="", url="https://commons.wikimedia.org/wiki/Special:FilePath/Saque_con_pelota.ogv"),
     _pexels(4902773, "a-tennis-player-serving-the-ball", "A tennis player serving the ball",
             note="front, filmed from across the net"),
     _pexels(4902771, "a-tennis-player-serving-the-ball", "A tennis player serving the ball"),
