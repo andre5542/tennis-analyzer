@@ -27,7 +27,8 @@ Checkpoint definitions, and why each is defined the way it is:
               no extremum in it to find; the toss arm supplies the bracket and
               the elbow only picks within it.
 
-  contact     Audio-derived, shifted by a measured per-video offset. Peak
+  contact     Audio-derived, shifted by a per-video delay that `timing.py`
+              measures on the tossed ball. Peak
               wrist speed is NOT used: the hand is still accelerating through
               contact, so its peak lands ~2 frames late -- the same direction
               as the audio's own bias, which is why the two agree with each
@@ -47,26 +48,18 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.signal import savgol_filter
 
-from . import pose as P
+from . import pose as P, timing
 from .pose import PoseTrack
 
 CHECKPOINTS = ("trophy", "racket_drop", "contact", "follow_through")
 
-# Contact sits this long before the audio transient: AAC decoder priming
-# (~48 ms, fixed) plus acoustic travel (varies with camera distance). Measure
-# it per video; see pose_check.py.
+# Contact sits this long before the audio transient when nothing has measured
+# it. `tennis/timing.py` measures it on each video from the tossed ball; its
+# docstring has the reasons, and why this is no longer 2/30 s.
 #
 # Expressed in SECONDS, not frames, because it is a physical delay and does
-# not care about the frame rate. It was 2 frames, which is right only at
-# 30 fps -- on 60 fps footage the same constant would place contact 33 ms late
-# on every serve, and at 120 fps, 50 ms. Nothing would look wrong; every
-# checkpoint would simply be biased.
-DEFAULT_AUDIO_OFFSET_S = 2 / 30.0
-
-# There is deliberately no frame-denominated DEFAULT_AUDIO_OFFSET beside this.
-# One existed, set to 2, with no caller -- `detect()` has always converted the
-# seconds form at the video's own rate.
-# If you want the default in frames, ask for it at a frame rate.
+# not care about the frame rate.
+DEFAULT_AUDIO_OFFSET_S = timing.DEFAULT_S
 
 MIN_PEAK_SPEED = 8.0      # torso-lengths/sec below which this isn't a swing
 
@@ -174,7 +167,7 @@ def _elbow_angle(sh: np.ndarray, el: np.ndarray, wr: np.ndarray) -> np.ndarray:
 
 
 def offset_for(out_dir) -> int | None:
-    """This session's hand-set audio offset, or None for the default.
+    """This session's hand-set audio offset, or None. Use `clock_for`.
 
     Read from one place because five different scripts call `detect()` and a
     disagreement between them is silent: the report would draw its checkpoint
@@ -188,6 +181,31 @@ def offset_for(out_dir) -> int | None:
         return int(float(p.read_text().strip()))
     except (ValueError, OSError):
         return None
+
+
+class Clock:
+    """Which frame is contact, for a row of serves.csv.
+
+    A hand-set offset wins and still means whole frames before the transient's
+    own. Otherwise the delay comes off the time itself, before it is rounded to
+    a frame: rounding the two apart put one serve in four a frame out.
+    """
+
+    def __init__(self, fps: float, frames: int | None = None,
+                 lag_s: float | None = None):
+        self.fps, self.frames = fps, frames
+        self.lag_s = DEFAULT_AUDIO_OFFSET_S if lag_s is None else lag_s
+
+    def contact(self, row: dict) -> int:
+        if self.frames is not None:
+            return int(row["frame"]) - self.frames
+        return int(round((float(row["time"]) - self.lag_s) * self.fps))
+
+
+def clock_for(out_dir, fps: float) -> Clock:
+    """This session's clock, read from one place by every script that calls
+    `detect` (with `audio_offset=0`, since the clock has taken it off)."""
+    return Clock(fps, offset_for(out_dir), timing.lag(out_dir))
 
 
 def _is_overhead(track: PoseTrack, contact_i: int, hit_w: int) -> bool:

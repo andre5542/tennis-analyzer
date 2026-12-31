@@ -22,20 +22,44 @@ import numpy as np
 
 import metrics
 from tennis import crop as cropmod
-from tennis import (events, pose, racket, readings, serve_type, session, sheets,
-                    videoio)
+from tennis import (events, pose, provenance, racket, readings, serve_type,
+                    session, sheets, timing, videoio)
 
 ROOT = Path(__file__).parent
 
 
-def read_again(info, tracks, serves, args, audio_offset, dest) -> list:
+def clock_of(info, tracks, serves, args, out_dir, work) -> events.Clock:
+    """Which frame each serve's sound says contact is at.
+
+    By hand when someone set it, and otherwise by the tossed ball of this very
+    video (`tennis/timing.py`), kept beside the serves for the later stages.
+    """
+    if args.audio_offset is not None:
+        return events.Clock(info.fps, args.audio_offset)
+    by_hand = events.offset_for(out_dir)
+    if by_hand is not None:
+        print(f"  audio offset {by_hand} frames (from offset.txt)")
+    elif info.has_audio:
+        have = out_dir / timing.FILE
+        if not (args.no_pose and have.exists() and not provenance.outdated(have)):
+            d = timing.measure(info, tracks, {
+                int(s["index"]): float(s["time"]) + info.audio_start
+                for s in serves}, not args.left_handed, work)
+            timing.write(out_dir, d, info.audio_start)
+            print(f"  the sound comes {d.seconds * 1000:.0f} ms after the strike, "
+                  + (f"by the ball on {d.serves} of {d.of} tosses" if d.serves else
+                     "as usual: the ball could not be followed to the strike"))
+    return events.clock_for(out_dir, info.fps)
+
+
+def read_again(info, tracks, serves, args, clock, dest) -> list:
     """`tracks` with each accepted serve as its most central reading has it."""
-    frame = {int(s["index"]): int(s["frame"]) for s in serves}
+    contact = {int(s["index"]): clock.contact(s) for s in serves}
     rh = not args.left_handed
 
     def values(tr):
-        ev = events.detect(tr, frame[tr.serve_index], right_handed=rh,
-                           audio_offset=audio_offset,
+        ev = events.detect(tr, contact[tr.serve_index], right_handed=rh,
+                           audio_offset=0,
                            min_peak_speed=args.min_peak_speed)
         if ev.rejected or "trophy" not in ev.frames:
             return None, ev.contact
@@ -110,17 +134,6 @@ def main() -> int:
     with csv_path.open() as fh:
         serves = list(csv.DictReader(fh))
 
-    # The audio-to-contact offset is per session: AAC priming is fixed but
-    # acoustic travel depends on where the camera sat.
-    #
-    # It is a hand-set number, kept beside labels.csv because it is the same
-    # kind of thing: a per-session fact nothing can derive.
-    audio_offset = args.audio_offset
-    if audio_offset is None:
-        audio_offset = events.offset_for(out_dir)
-        if audio_offset is not None:
-            print(f"  audio offset {audio_offset} frames (from offset.txt)")
-
     rejected = session.rejected(out_dir, args.reject)
     serves = [s for s in serves if int(s["index"]) not in rejected]
     if args.limit:
@@ -140,6 +153,7 @@ def main() -> int:
         tracks = pose.load(pose_cache)
         wanted = {int(s["index"]) for s in serves}
         tracks = [t for t in tracks if t.serve_index in wanted]
+        clock = clock_of(info, tracks, serves, args, out_dir, cache_dir / "_ball")
     else:
         args.model = args.model or pose.model_for(info.angle)
         model = Path(args.model).stem.rsplit("_", 1)[-1]
@@ -154,8 +168,9 @@ def main() -> int:
             progress=lambda i, n: print(f"\r    {i}/{n}", end="", flush=True),
             checkpoint=lambda ts: pose.save(ts, pose_cache, model))
         print(f"\r    done in {time.time()-t0:.0f}s")
+        clock = clock_of(info, tracks, serves, args, out_dir, cache_dir / "_ball")
         t0 = time.time()
-        tracks = read_again(info, tracks, serves, args, audio_offset,
+        tracks = read_again(info, tracks, serves, args, clock,
                             out_dir / "readings.csv")
         print(f"    done in {time.time()-t0:.0f}s")
         pose.save(tracks, pose_cache, model)
@@ -172,9 +187,9 @@ def main() -> int:
         row = by_index.get(tr.serve_index)
         if row is None:
             continue
-        ev = events.detect(tr, int(row["frame"]),
+        ev = events.detect(tr, clock.contact(row),
                            right_handed=not args.left_handed,
-                           audio_offset=audio_offset,
+                           audio_offset=0,
                            min_peak_speed=args.min_peak_speed)
         all_events.append((tr, ev))
         if not ev.rejected:

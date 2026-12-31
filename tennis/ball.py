@@ -317,25 +317,10 @@ def detect(info: VideoInfo, start_frame: int, n_frames: int, work_dir,
 
         if len(grays) == 3:
             (_, before), (at, now), (_, after) = grays
-            diff = np.minimum(np.abs(now - before),
-                              np.abs(after - now)).astype(np.uint8)
-            _, th = cv2.threshold(diff, DIFF_THRESHOLD, 255, cv2.THRESH_BINARY)
-            th = cv2.morphologyEx(th, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-            contours, _ = cv2.findContours(th, cv2.RETR_EXTERNAL,
-                                           cv2.CHAIN_APPROX_SIMPLE)
-            best = None
-            for c in contours:
-                area = cv2.contourArea(c)
-                if not (MIN_AREA < area < MAX_AREA):
-                    continue
-                (cx, cy), r = cv2.minEnclosingCircle(c)
-                if r < 2 or area / (np.pi * r * r) < MIN_CIRCULARITY:
-                    continue
-                # Prefer the roundest candidate, not the largest: the racket
-                # and arm also move up here and are bigger but elongated.
-                score = area / (np.pi * r * r)
-                if best is None or score > best[0]:
-                    best = (score, cx, cy)
+            # Prefer the roundest candidate, not the largest: the racket
+            # and arm also move up here and are bigger but elongated.
+            best = max(_movers(before, now, after), default=None,
+                       key=lambda m: m[0])
             if best is not None:
                 frames.append(at)
                 xs.append(best[1])
@@ -343,6 +328,65 @@ def detect(info: VideoInfo, start_frame: int, n_frames: int, work_dir,
             grays.pop(0)
 
     return BallTrack(np.array(frames), np.array(xs), np.array(ys))
+
+
+def _movers(before: np.ndarray, now: np.ndarray, after: np.ndarray
+            ) -> list[tuple[float, float, float]]:
+    """(roundness, x, y) of each ball-sized thing in `now` and in neither other."""
+    import cv2
+
+    diff = np.minimum(np.abs(now - before), np.abs(after - now)).astype(np.uint8)
+    _, th = cv2.threshold(diff, DIFF_THRESHOLD, 255, cv2.THRESH_BINARY)
+    th = cv2.morphologyEx(th, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    contours, _ = cv2.findContours(th, cv2.RETR_EXTERNAL,
+                                   cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for c in contours:
+        area = cv2.contourArea(c)
+        if not (MIN_AREA < area < MAX_AREA):
+            continue
+        (cx, cy), r = cv2.minEnclosingCircle(c)
+        if r < 2 or area / (np.pi * r * r) < MIN_CIRCULARITY:
+            continue
+        out.append((area / (np.pi * r * r), cx, cy))
+    return out
+
+
+# Things a picture may offer as the ball, by each way of looking. Leaves in the
+# sun give hundreds, and the ball is among the roundest and biggest of them.
+MAX_SIGHTINGS = 12
+
+
+def sightings(written: dict[int, Path], search_below: int
+              ) -> dict[int, np.ndarray]:
+    """Frame -> the (x, y) of everything in it that may be the ball.
+
+    `detect` and `detect_colour` each settle on one a picture before anyone has
+    asked where the ball could have been. `timing.toss_end` does ask, so it is
+    given them all.
+    """
+    import cv2
+
+    found: dict[int, list] = {}
+    grays: list[tuple[int, np.ndarray]] = []
+    for f in sorted(written):
+        img = cv2.imread(str(written[f]))
+        if img is None:
+            continue
+        img = img[:search_below, :]
+        mask = cv2.morphologyEx(
+            cv2.inRange(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), BALL_LO, BALL_HI),
+            cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        found[f] = [(area * min(w, h) / max(w, h), x, y)
+                    for x, y, w, h, area in _blobs(mask)]
+        found[f] = sorted(found[f], reverse=True)[:MAX_SIGHTINGS]
+        grays.append((f, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.int16)))
+        if len(grays) == 3:
+            found[grays[1][0]] += sorted(
+                _movers(*(g for _, g in grays)), reverse=True)[:MAX_SIGHTINGS]
+            grays.pop(0)
+    return {f: np.array([(x, y) for _, x, y in c]).reshape(-1, 2)
+            for f, c in found.items()}
 
 
 def detect_colour(info: VideoInfo, start_frame: int, n_frames: int, work_dir,

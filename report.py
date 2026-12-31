@@ -171,7 +171,7 @@ def _annotate(pending: list[dict], out_dir: Path, serves: list[dict],
 
 def build(info, args) -> Path:
     out_dir = ROOT / "output" / info.stem
-    offset = events.offset_for(out_dir)
+    clock = events.clock_for(out_dir, info.fps)
     rows = {int(r["index"]): r
             for r in csv.DictReader(open(out_dir / "serves.csv"))}
     tracks = pose.load(ROOT / "cache" / info.stem / "pose.npz")
@@ -315,8 +315,8 @@ def build(info, args) -> Path:
             # baseline every other serve is judged against.
             if tr.serve_index in dropped or tr.serve_index not in rows:
                 continue
-            e = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                              right_handed=rh, audio_offset=offset)
+            e = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                              right_handed=rh, audio_offset=0)
             if not e.rejected and "contact" in e.frames:
                 upswings.append((tr, e.frames["contact"]))
             if e.rejected or "follow_through" not in e.frames:
@@ -346,8 +346,8 @@ def build(info, args) -> Path:
             # baseline every other serve is judged against.
             if tr.serve_index in dropped or tr.serve_index not in rows:
                 continue
-            e = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                              right_handed=rh, audio_offset=offset)
+            e = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                              right_handed=rh, audio_offset=0)
             c = serve_type.classify(tr, e, right_handed=rh)
             if c is not None:
                 raw.append(c)
@@ -358,8 +358,8 @@ def build(info, args) -> Path:
     for tr in tracks:
         if tr.serve_index in dropped or tr.serve_index not in rows:
             continue
-        ev = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                           right_handed=rh, audio_offset=offset)
+        ev = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                           right_handed=rh, audio_offset=0)
         if ev.rejected:
             continue
 

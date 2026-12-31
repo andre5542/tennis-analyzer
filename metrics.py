@@ -264,7 +264,7 @@ def main() -> int:
 
     info = videoio.probe(args.video)
     out_dir = ROOT / "output" / info.stem
-    offset = events.offset_for(out_dir)
+    clock = events.clock_for(out_dir, info.fps)
     rows = {int(r["index"]): r
             for r in csv.DictReader(open(out_dir / "serves.csv"))}
     tracks = pose.load(ROOT / "cache" / info.stem / "pose.npz")
@@ -289,8 +289,8 @@ def main() -> int:
     for tr in tracks:
         if tr.serve_index in dropped or tr.serve_index not in rows:
             continue
-        ev = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                           right_handed=rh, audio_offset=offset)
+        ev = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                           right_handed=rh, audio_offset=0)
         if ev.rejected or "trophy" not in ev.frames:
             continue
 

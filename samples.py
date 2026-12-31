@@ -62,6 +62,9 @@ class Sample:
     note: str = ""
     # Serves a person counted on the clip. `check` fails below this.
     expect_serves: int = 0
+    # The last picture before each strike, read off the pictures by a person:
+    # the ball is struck between this one and the next. For `timing`.
+    struck_after: tuple[int, ...] = ()
 
 
 PEXELS = "Pexels License (free to use, no attribution required; raw clips may not be resold or redistributed)"
@@ -102,15 +105,18 @@ SAMPLES: list[Sample] = [
     _pexels(4902163, "a-tennis-player-practicing-his-serve", "A tennis player practicing his serve",
             note="front, through a fence"),
     _pexels(4902161, "a-tennis-player-practicing-his-serving-game", "A tennis player practicing his serving game",
-            angle="rear", expect_serves=1,
+            angle="rear", expect_serves=1, struck_after=(57, 120, 185),
             note="three serves, all found at contact; pass 2 withholds two at "
                  "wrist visibility 0.69 and 0.70 against the 0.75 gate, which "
                  "is the gate doing its job from behind -- do not retune it "
                  "for this clip (CLAUDE.md); slowed with near-duplicate "
                  "frames, so its gravity scale is meaningless"),
-    _pexels(4902153, "a-tennis-player-practicing-his-serving-game", "A tennis player practicing his serving game"),
+    _pexels(4902153, "a-tennis-player-practicing-his-serving-game", "A tennis player practicing his serving game",
+            struck_after=(242,), note="front, the whole toss in the picture"),
+    _pexels(4902145, "a-tennis-player-practicing-his-serve", "A tennis player practicing his serve",
+            struck_after=(0,), note="side, upright, the whole toss in the picture"),
     _pexels(4902139, "a-tennis-player-practicing-his-serve", "A tennis player practicing his serve",
-            angle="side", expect_serves=1,
+            angle="side", expect_serves=1, struck_after=(237,),
             note="wide, fixed camera, one full serve; contact lands at full "
                  "extension; the toss leaves the top of the frame, so no "
                  "height and no metres"),
@@ -412,6 +418,90 @@ def check(samples: list[Sample]) -> int:
     return 1 if bad else 0
 
 
+# How late the strike may be heard: before it (a file that puts its tracks
+# apart), at once, across a court, and with a microphone that started late.
+DELAYS_S = (-0.02, 0.0, 0.03, 0.067, 0.12, 0.2)
+
+
+def timing(samples: list[Sample], pictures: bool) -> int:
+    """Is contact found on real serves whose strike a person has marked?
+
+    The clips are silent, so the sound is only a time: the strike's own plus a
+    delay the code is not told. Everything else is real.
+    """
+    from tennis import ball, pose, racket, timing as clock, videoio
+    from tennis import events
+
+    print(f"  {'serve':28} {'delay':>6}  {'as 2/30 s':>9} {'usual':>6} {'by the ball':>11}")
+    bad = 0
+    for s in samples:
+        path = target_path(s, raw=s.angle is None)
+        info = videoio.probe(path)
+        model = pose.model_for(s.angle or "side")
+        for n, after in enumerate(s.struck_after, start=1):
+            struck = after + 0.5
+            w0 = max(0, after - int(2.5 * info.fps))
+            tr = pose.analyse_windows(
+                info, [(n, w0, min(info.n_frames - w0, int(3.5 * info.fps)))], model)[0]
+            for delay in DELAYS_S:
+                heard = struck / info.fps + delay
+                with tempfile.TemporaryDirectory() as tmp:
+                    d = clock.measure(info, [tr], {n: heard}, True, Path(tmp))
+                off = [round((heard - x) * info.fps) - struck
+                       for x in (2 / 30, clock.DEFAULT_S, d.seconds)]
+                print(f"  {s.id + ' #' + str(n):28} {delay:+6.3f}  {off[0]:+9.1f} {off[1]:+6.1f} "
+                      + (f"{off[2]:+11.1f}" if d.serves else f"{'-':>11}")
+                      + f"   {d.of} followed")
+                bad += bool(d.serves) and abs(off[2]) > 1
+            if pictures:
+                _moments(info, tr, after, f"{s.id}-{n}")
+    return 1 if bad else 0
+
+
+def _moments(info, tr, after: int, name: str) -> None:
+    """Every picture from the wind-up to just after the strike, into the log as
+    text: artifacts are not reachable from every place this repo is worked on."""
+    import base64
+    import cv2
+    from tennis import crop, events, pose, racket, videoio
+
+    ev = events.detect(tr, after, audio_offset=0)
+    print(f"  {name}: {ev.frames} {ev.rejected}")
+    elbow = ev.frames.get("racket_drop")
+    tip = None
+    a, b = after - int(0.6 * info.fps), after + 4
+    box = crop.compute(tr, info.width, info.height, frames=list(range(a, b)),
+                       height_factor=2.0, head_bias=0.9)
+    with tempfile.TemporaryDirectory() as tmp:
+        win = racket.search_window(tr, info, ev)
+        rk = None
+        if win:
+            lo = win[0] - tr.start_frame
+            rk = racket.detect(info, win[0], win[1], Path(tmp) / "r",
+                               tr.xy[lo:lo + win[1], pose.R_WRIST],
+                               float(np.nanmedian(tr.torso_length())),
+                               crop=win[2].as_tuple())
+            tip = racket.refine_drop(ev, rk)
+        cells = []
+        for f, p in sorted(videoio.extract_range(info, a, b - a, Path(tmp) / "f",
+                                                 crop=box.as_tuple()).items()):
+            im = cv2.imread(str(p))
+            if rk is not None and f in rk.frames:
+                i = int(np.nonzero(rk.frames == f)[0][0])
+                cv2.circle(im, (int(rk.x[i] - box.x0), int(rk.y[i] - box.y0)), 9, (0, 0, 255), 2)
+            im = cv2.resize(im, (int(im.shape[1] * 300 / im.shape[0]), 300))
+            tag = f"{f - after:+d}" + (" elbow" if f == elbow else "") + (" tip" if f == tip else "")
+            cv2.putText(im, tag, (4, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            cells.append(im)
+    while len(cells) % 7:
+        cells.append(np.zeros_like(cells[0]))
+    sheet = np.vstack([np.hstack(cells[i:i + 7]) for i in range(0, len(cells), 7)])
+    text = base64.b64encode(cv2.imencode(".jpg", sheet, [cv2.IMWRITE_JPEG_QUALITY, 70])[1]).decode()
+    print(f"@@@ {name}.jpg")
+    for i in range(0, len(text), 4000):
+        print("@@ " + text[i:i + 4000])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -425,8 +515,16 @@ def main() -> int:
     p.add_argument("--no-sheets", action="store_true")
     p.add_argument("--json", type=Path, help="also write the rows here")
     sub.add_parser("check", help="after analyse.py: did each vetted clip work")
+    t = sub.add_parser("timing", help="is contact found where a person marked it")
+    t.add_argument("--pictures", action="store_true",
+                   help="print the pictures around each strike, as base64")
     args = ap.parse_args()
 
+    if args.cmd == "timing":
+        marked = [s for s in SAMPLES if s.struck_after]
+        fetch([s for s in marked if s.angle], raw=False)
+        fetch([s for s in marked if not s.angle], raw=True)
+        return timing(marked, args.pictures)
     if args.cmd == "list":
         for s in SAMPLES:
             status = s.angle or ("not used" if s.note else "unvetted")

@@ -50,15 +50,15 @@ def ratios(tr: pose.PoseTrack) -> tuple[float, float]:
     return float(lt / tt) if tt > 1 else np.nan, float(lb / tb) if tb > 1 else np.nan
 
 
-def accepted(tracks, rows, offset, true_torso: bool) -> dict[int, str]:
+def accepted(tracks, rows, clock, true_torso: bool) -> dict[int, str]:
     pose.TRUE_TORSO = true_torso
     try:
         out = {}
         for tr in tracks:
             if tr.serve_index not in rows:
                 continue
-            ev = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                               audio_offset=offset)
+            ev = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                               audio_offset=0)
             out[tr.serve_index] = ev.rejected
         return out
     finally:
@@ -85,9 +85,9 @@ def main(argv: list[str]) -> int:
         sv = ROOT / "output" / stem / "serves.csv"
         if sv.exists():
             rows = {int(x["index"]): x for x in csv.DictReader(sv.open())}
-            off = events.offset_for(ROOT / "output" / stem)
-            a = accepted(tracks, rows, off, False)
-            b = accepted(tracks, rows, off, True)
+            clock = events.clock_for(ROOT / "output" / stem, tracks[0].fps)
+            a = accepted(tracks, rows, clock, False)
+            b = accepted(tracks, rows, clock, True)
             flips = [f"#{k}:{a[k] or 'kept'}->{b[k] or 'kept'}"
                      for k in sorted(a) if bool(a[k]) != bool(b.get(k))]
             line += (f" {sum(not v for v in a.values()):11d}"
