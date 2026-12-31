@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tennis.app.R
@@ -78,9 +80,14 @@ fun App(incoming: Uri?, onPick: () -> Unit, onTaken: (started: Boolean) -> Unit)
     var filming by rememberSaveable { mutableStateOf<String?>(null) }
     val job = Jobs.state
 
-    // A finished analysis opens itself: it is what the player was waiting for.
+    // A finished analysis opens itself: it is what the player was waiting for. Not before the app is
+    // on screen, though: this also runs with the phone in the bag, and it took down the notice that
+    // says the serves are ready before anyone had seen it.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(job) {
-        if (job is Jobs.State.Done) { version++; open = job.sessionId; serve = null; comparing = false; Jobs.dismiss(context) }
+        if (job is Jobs.State.Done) lifecycle.withStarted {
+            version++; open = job.sessionId; serve = null; comparing = false; Jobs.dismiss(context)
+        }
     }
 
     val session by produceState<Session?>(null, open, version) {

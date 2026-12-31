@@ -1,6 +1,7 @@
 package tennis.app
 
 import android.accessibilityservice.AccessibilityService
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -91,6 +92,31 @@ class QueueTest : ByTouch() {
         tap("Stop")
         until { Jobs.state is Jobs.State.Idle }
         assertTrue(Jobs.left(target).isEmpty())
+    }
+
+    /** With the phone in the bag the end is only in the notice, so it has to be there until the app is opened. */
+    @Test
+    fun theNoticeStaysUntilTheAppIsOpened() {
+        if (Build.VERSION.SDK_INT >= 33) ui.grantRuntimePermission(target.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        assumeTrue(inst.context.assets.list("")?.contains(CLIP) == true)
+        val side = File(target.cacheDir, "side.mp4")
+        inst.context.assets.open(CLIP).use { i -> side.outputStream().use { i.copyTo(it) } }
+        val manager = target.getSystemService(NotificationManager::class.java)
+        fun ready() = manager.activeNotifications.any { it.id == AnalyseService.NOTE_READY }
+        open()
+        waitFor("Film a session")
+        inst.runOnMainSync { Jobs.start(target, Jobs.Request(Uri.fromFile(side), "bag.mp4", 0, "20300101_0000", Setup("side", true))) }
+        waitFor("bag.mp4")
+        ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        until(300) { Jobs.state is Jobs.State.Done }
+        SystemClock.sleep(3000)
+        assertTrue("no notice", ready())
+
+        target.startActivity(Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("1 serve, from the side")
+        until { Jobs.state is Jobs.State.Idle }
+        assertTrue("still there", !ready())
+        Jobs.store(target).list().forEach { Jobs.store(target).delete(it.id) }
     }
 
     /** Android 15 and later stop this kind of work after six hours off screen. Here, after ten seconds. */
