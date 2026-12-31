@@ -13,7 +13,7 @@ path or give a median. This makes:
   and contact should come out where the silent clip has it.
 - The real one leaves the top of the picture, as on both public samples, so
   sky is added above and a ball drawn in it that falls as a real one does,
-  from a different height each serve: 0.45, 0.60 and 0.75 m above contact.
+  from a different height each serve: 0.45, 0.60 and 0.75 m above the strike.
 - side_rotated.mp4: the same pictures stored on their side with the flag a
   phone writes when held upright. Read properly, it is the original clip.
 - side_slow.mp4, side_handheld.mp4, side_moved.mp4: that one with each picture
@@ -80,16 +80,16 @@ def add_tosses(info, src: Path, png: Path) -> tuple[int, str]:
              f"[one]pad=iw:ih+{pad}:0:{pad}:0x{top[:3].hex()}[v0]", "[2:v]loop=-1:1[b]",
              f"[b]split={COPIES}" + "".join(f"[b{k}]" for k in range(COPIES))]
     for k, apex in enumerate(APEX_M):
-        contact = (k * info.n_frames + CONTACT_FRAME) / info.fps
+        strike = (k * info.n_frames + CONTACT_FRAME + STRUCK[k]) / info.fps
         up = (2 * apex / 9.81) ** 0.5
-        t = f"(t-{contact:.6f})"
+        t = f"(t-{strike:.6f})"
         y = f"{hit + pad - apex * m - 11.5:.3f}+{9.81 * m / 2:.3f}*({t}+{up:.6f})^2"
         x = f"{wrist[0] - 11.5:.3f}+40*{t}"
-        # Out of the hand 1.15 s before contact at most; gone once it is hit.
-        begin = contact - min(1.15, up + (2 * (apex + 1.0) / 9.81) ** 0.5)
+        # Out of the hand 1.15 s before the strike at most; gone once it is hit.
+        begin = strike - min(1.15, up + (2 * (apex + 1.0) / 9.81) ** 0.5)
         end = "v" if k == COPIES - 1 else f"v{k + 1}"
         chain.append(f"[v{k}][b{k}]overlay=x='{x}':y='{y}':format=yuv444:shortest=1:"
-                     f"enable='between(t,{begin:.4f},{contact + STRUCK[k] / info.fps:.4f})'[{end}]")
+                     f"enable='between(t,{begin:.4f},{strike:.4f})'[{end}]")
     return pad, ";".join(chain)
 
 
