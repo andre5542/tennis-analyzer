@@ -7,7 +7,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -11004,10 +11004,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1112,
      "follow_through": 1146
     },
+    "fold": 1099,
     "peak_speed": 10.417383297965891,
     "rejected": "",
     "shallow_drop": false,
@@ -11033,7 +11034,7 @@
    "start_frame": 1000,
    "n_frames": 84,
    "right_handed": true,
-   "audio_frame": 1062,
+   "audio_frame": 1060,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -16570,10 +16571,11 @@
     "contact": 1060,
     "frames": {
      "contact": 1060,
-     "racket_drop": 1050,
      "trophy": 1049,
+     "racket_drop": 1056,
      "follow_through": 1072
     },
+    "fold": 1050,
     "peak_speed": 11.169052855478478,
     "rejected": "",
     "shallow_drop": false,
@@ -16599,7 +16601,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": false,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -27596,10 +27598,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1112,
      "follow_through": 1146
     },
+    "fold": 1099,
     "peak_speed": 11.035492132372156,
     "rejected": "",
     "shallow_drop": false,
@@ -27625,7 +27628,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -38622,10 +38625,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1112,
      "follow_through": 1146
     },
+    "fold": 1099,
     "peak_speed": 10.298201792900139,
     "rejected": "",
     "shallow_drop": false,
@@ -38651,7 +38655,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -49648,10 +49652,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1099,
      "trophy": 1086,
+     "racket_drop": 1112,
      "follow_through": 1146
     },
+    "fold": 1099,
     "peak_speed": 11.245387161872499,
     "rejected": "",
     "shallow_drop": false,
@@ -49677,7 +49682,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -60674,10 +60679,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1113,
      "trophy": 1089,
+     "racket_drop": 1112,
      "follow_through": 1146
     },
+    "fold": 1113,
     "peak_speed": 14.835087020214056,
     "rejected": "",
     "shallow_drop": true,
@@ -60703,7 +60709,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -71701,6 +71707,7 @@
     "frames": {
      "contact": 1120
     },
+    "fold": null,
     "peak_speed": 8.688645751566368,
     "rejected": "not-overhead(99deg)",
     "shallow_drop": false,
@@ -71715,7 +71722,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -82711,6 +82718,7 @@
    "expected": {
     "contact": 1120,
     "frames": {},
+    "fold": null,
     "peak_speed": 0.7016238921287898,
     "rejected": "slow-swing(0.7)",
     "shallow_drop": false,
@@ -82725,7 +82733,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -93721,6 +93729,7 @@
    "expected": {
     "contact": 1120,
     "frames": {},
+    "fold": null,
     "peak_speed": 10.276878610010478,
     "rejected": "contact-not-visible(0.60)",
     "shallow_drop": false,
@@ -93735,7 +93744,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -104731,6 +104740,7 @@
    "expected": {
     "contact": 1120,
     "frames": {},
+    "fold": null,
     "peak_speed": 0.0,
     "rejected": "sparse-pose",
     "shallow_drop": false,
@@ -115742,10 +115752,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1114,
      "follow_through": 1146
     },
+    "fold": 1099,
     "peak_speed": 11.740004174819559,
     "rejected": "",
     "shallow_drop": false,
@@ -115771,7 +115782,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1524,
+   "audio_frame": 1521,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -126767,6 +126778,7 @@
    "expected": {
     "contact": 1520,
     "frames": {},
+    "fold": null,
     "peak_speed": 0.0,
     "rejected": "contact-outside-window",
     "shallow_drop": false,
@@ -126781,7 +126793,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 724,
+   "audio_frame": 721,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -137777,6 +137789,7 @@
    "expected": {
     "contact": 720,
     "frames": {},
+    "fold": null,
     "peak_speed": 0.0,
     "rejected": "contact-outside-window",
     "shallow_drop": false,
@@ -137791,7 +137804,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1124,
+   "audio_frame": 1121,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -148788,10 +148801,11 @@
     "contact": 1120,
     "frames": {
      "contact": 1120,
-     "racket_drop": 1082,
      "trophy": 1081,
+     "racket_drop": 1110,
      "follow_through": 1146
     },
+    "fold": 1082,
     "peak_speed": 6.180305033050713,
     "rejected": "",
     "shallow_drop": false,
@@ -148817,7 +148831,7 @@
    "start_frame": 1000,
    "n_frames": 84,
    "right_handed": false,
-   "audio_frame": 1060,
+   "audio_frame": 1058,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -154354,10 +154368,11 @@
     "contact": 1058,
     "frames": {
      "contact": 1058,
-     "racket_drop": 1050,
      "trophy": 1049,
+     "racket_drop": 1054,
      "follow_through": 1070
     },
+    "fold": 1050,
     "peak_speed": 10.583657037941148,
     "rejected": "",
     "shallow_drop": false,
@@ -154383,7 +154398,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1123,
+   "audio_frame": 1120,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -165380,10 +165395,11 @@
     "contact": 1119,
     "frames": {
      "contact": 1119,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1111,
      "follow_through": 1145
     },
+    "fold": 1099,
     "peak_speed": 11.380906235503238,
     "rejected": "",
     "shallow_drop": false,
@@ -165409,7 +165425,7 @@
    "start_frame": 1000,
    "n_frames": 84,
    "right_handed": true,
-   "audio_frame": 1062,
+   "audio_frame": 1060,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -170946,10 +170962,11 @@
     "contact": 1060,
     "frames": {
      "contact": 1060,
-     "racket_drop": 1050,
      "trophy": 1049,
+     "racket_drop": 1056,
      "follow_through": 1072
     },
+    "fold": 1050,
     "peak_speed": 11.341646279037601,
     "rejected": "",
     "shallow_drop": false,
@@ -170975,7 +170992,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": false,
-   "audio_frame": 1125,
+   "audio_frame": 1122,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -181972,10 +181989,11 @@
     "contact": 1121,
     "frames": {
      "contact": 1121,
-     "racket_drop": 1099,
      "trophy": 1098,
+     "racket_drop": 1115,
      "follow_through": 1147
     },
+    "fold": 1099,
     "peak_speed": 11.733270664110748,
     "rejected": "",
     "shallow_drop": false,
@@ -182001,7 +182019,7 @@
    "start_frame": 1000,
    "n_frames": 84,
    "right_handed": true,
-   "audio_frame": 1064,
+   "audio_frame": 1062,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -187538,10 +187556,11 @@
     "contact": 1062,
     "frames": {
      "contact": 1062,
-     "racket_drop": 1050,
      "trophy": 1049,
+     "racket_drop": 1057,
      "follow_through": 1074
     },
+    "fold": 1050,
     "peak_speed": 11.493778533276677,
     "rejected": "",
     "shallow_drop": false,
@@ -187567,7 +187586,7 @@
    "start_frame": 1000,
    "n_frames": 168,
    "right_handed": true,
-   "audio_frame": 1127,
+   "audio_frame": 1124,
    "audio_offset": null,
    "landmarks": [
     0,
@@ -198564,10 +198583,11 @@
     "contact": 1123,
     "frames": {
      "contact": 1123,
-     "racket_drop": 1097,
      "trophy": 1096,
+     "racket_drop": 1115,
      "follow_through": 1149
     },
+    "fold": 1097,
     "peak_speed": 13.876104727260522,
     "rejected": "",
     "shallow_drop": true,

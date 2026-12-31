@@ -15,8 +15,8 @@ this runs the desktop over the same clip and compares, stage by stage:
 The desktop side is the pipeline's real functions in the port's two known
 departures: the true torso, with the two gates that are denominated in torsos
 converted along with it, and a window that closes 1 s after contact instead of
-5. Racket-drop frames are the elbow fallback on both sides, since the port has
-no racket tracker.
+5. Racket-drop frames come from the forearm on both sides, since the port has no
+racket tracker.
 """
 from __future__ import annotations
 
@@ -31,14 +31,15 @@ from pathlib import Path
 import numpy as np
 
 import metrics
-from tennis import audio, ball, events, motion, pose, segment, stature, videoio
+from tennis import (audio, ball, events, motion, pose, segment, stature, timing,
+                    videoio)
 
 ROOT = Path(__file__).parent
 BEFORE_S, AFTER_S = 2.5, 1.0          # Analysis.kt
 
-# The elbow fallback takes the lowest point of a flat trough, so 2 px of wrist
-# moves it several frames (measured in the emulator).
-FRAME_TOL = {"racket_drop": 6}
+# The lowest forearm hangs on contact, so it is off by contact's own frame and one
+# of its own.
+FRAME_TOL = {"racket_drop": 2}
 UNIT_TOL = {"deg": 6.0, "torso": 0.06, "m": 0.03}
 TOSS_UNITS = {"toss_height": "m", "toss_forward": "torso"}
 TORSO_BAND = ball.PLAUSIBLE_TORSO_M
@@ -79,11 +80,10 @@ def desktop(clip: Path, angle: str, right_handed: bool,
             transients, _ = audio.find_transients(wav)
         found = segment.select_serves(segment.score_transients(
             transients, motion.compute(info), info.fps))
-        offset = None
     else:
         tr = pose.analyse_clip(info, model)
         found = segment.serves_from_pose(tr.xy, info.fps, info.height, right_handed)
-        offset = 0
+    at = {c.index: c.frame for c in found}
     n0 = int(BEFORE_S * info.fps)
     total = int((BEFORE_S + AFTER_S) * info.fps)
     by = {c.index: c for c in found}
@@ -95,9 +95,16 @@ def desktop(clip: Path, angle: str, right_handed: bool,
         tracks = pose.analyse_windows(
             info, [(c.index, max(0, c.frame - n0) + shift, total - shift)
                    for c in found], model)
+        if info.has_audio and not shift:
+            heard = {c.index: c.time + info.audio_start for c in found}
+            with tempfile.TemporaryDirectory() as tmp:
+                d = timing.measure(info, tracks, heard, right_handed, Path(tmp))
+            print(f"  the sound comes {d.seconds * 1000:.0f} ms after the strike, "
+                  f"by the ball on {d.serves} of {d.of} tosses")
+            at = {i: round((t - d.seconds) * info.fps) for i, t in heard.items()}
         for tr in tracks:
-            ev = events.detect(tr, by[tr.serve_index].frame,
-                               right_handed=right_handed, audio_offset=offset)
+            ev = events.detect(tr, at[tr.serve_index],
+                               right_handed=right_handed, audio_offset=0)
             if ev.rejected:
                 if not shift:
                     print(f"  desktop rejects {by[tr.serve_index].time:.2f} s: "

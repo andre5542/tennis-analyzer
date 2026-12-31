@@ -83,7 +83,7 @@ def synth_serve(start=6000, T=105, contact_i=75, drop_i=65, trophy_i=53,
 
 def test_checkpoints() -> None:
     tr = synth_serve()
-    ev = events.detect(tr, audio_frame=6000 + 75 + 2)
+    ev = events.detect(tr, audio_frame=6000 + 75)
     check("serve accepted", not ev.rejected, ev.rejected)
     if ev.rejected:
         return
@@ -100,7 +100,98 @@ def test_checkpoints() -> None:
     check("trophy after toss release, not ready stance", 30 < ti < 70,
           f"idx {ti}")
     di = ev.frames.get("racket_drop", -1) - 6000
-    check("racket drop near deepest fold", 55 < di < 75, f"idx {di}")
+    check("racket drop between the deepest fold and contact", 65 <= di < 75, f"idx {di}")
+
+
+def test_the_drop_is_where_the_forearm_hangs_lowest() -> None:
+    """Not where the elbow is most folded, which comes well before it."""
+    for fps, low in ((30.0, -4), (60.0, -8), (240.0, -31)):
+        contact, n = int(2 * fps), int(3 * fps)
+        t = (np.arange(n) - contact) / fps
+        below = -np.abs(t - low / fps)
+        got = events._lowest_forearm(below, contact, fps, 0) - contact
+        check(f"the lowest forearm is the drop at {fps:.0f} fps", got == low, str(got))
+        usual = -round(events.DROP_S * fps)
+        for way, y in (("rises", -t), ("falls", t)):
+            i = events._lowest_forearm(y, contact, fps, 0) - contact
+            check(f"a forearm that only {way} has the usual one", i == usual, str(i))
+        gone = events._lowest_forearm(below * np.nan, contact, fps, 0) - contact
+        check("and so has one nobody saw", gone == usual, str(gone))
+    late = events._lowest_forearm(below, contact, fps, contact - 10)
+    check("never before the trophy", late >= contact - 10, str(late))
+
+
+def test_a_struck_ball_leaves_its_curve() -> None:
+    """The last picture on the curve is the one before the strike."""
+    from fixtures import tossed
+    from tennis import timing
+
+    rng = np.random.default_rng(5)
+
+    def end(fps, strike, **kw):
+        s, first, hand = tossed(rng, fps, strike, **{"seen": 1.0, **kw})
+        return timing.toss_end(s, first, fps, hand, 60.0, 1080)
+
+    for fps in (25, 30, 60):
+        got = [end(fps, 1000 + p) for p in (0.1, 0.4, 0.6, 0.9)]
+        check(f"found at {fps} fps, wherever the strike falls between pictures",
+              all(e and e.frame == 1000 for e in got),
+              str([e and e.frame for e in got]))
+    e = end(30, 1000.5, fence=True)
+    check("a ball stuck in the fence is not the toss", e and e.frame == 1000, str(e))
+    e = end(60, 1000.5, junk=10)
+    check("nor are the leaves", e and e.frame == 1000, str(e))
+    e = end(60, 1000.5, off=2.0)
+    check("a flight that ends out of reach was not struck", e is None, str(e))
+    e = end(30, 1000.5, seen=0.0)
+    check("no ball, no answer", e is None, str(e))
+
+
+def test_a_video_s_serves_agree_on_one_delay() -> None:
+    from tennis import timing
+
+    rng = np.random.default_rng(6)
+
+    def heard(fps, delay, n, slips=0):
+        strike = rng.uniform(100, 9000, n)
+        last = np.floor(strike).astype(int)
+        last[:slips] -= rng.integers(2, 8, slips)
+        return strike, list(zip(strike + delay * fps, last))
+
+    for fps, delay in ((30, 0.012), (30, 0.17), (60, 0.0), (60, 0.12), (25, -0.02)):
+        strike, ends = heard(fps, delay, 15, slips=4)
+        d = timing.agree(ends, fps)
+        check(f"a {delay * 1000:.0f} ms delay at {fps} fps, four tosses lost early",
+              abs(d.seconds - delay) < 0.25 / fps, f"{d.seconds:.4f}")
+        off = [abs(events.Clock(fps, lag_s=d.seconds).contact(
+            {"frame": 0, "time": h / fps}) - s) for s, (h, _) in zip(strike, ends)]
+        check("which puts contact in the nearest picture", max(off) < 0.8,
+              f"{max(off):.2f}")
+    _, ends = heard(30, 0.15, 2)
+    check("two serves are not proof of an odd one",
+          timing.agree(ends, 30).seconds == timing.DEFAULT_S)
+    check("and no serve at all is the usual one",
+          timing.agree([], 30) == timing.Delay(timing.DEFAULT_S, 0, 0))
+
+
+def test_the_clock_is_one_file_that_every_script_reads() -> None:
+    from tennis import timing
+
+    row = {"frame": "300", "time": "10.0"}
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        check("nothing measured: the usual delay",
+              events.clock_for(d, 30).contact(row) == 300)
+        # A microphone that started late: serves.csv counts from its first sound.
+        timing.write(d, timing.Delay(0.01, 5, 6), 0.166)
+        check("a late sound track is put back in place",
+              events.clock_for(d, 30).contact(row) == 305)
+        timing.write(d, timing.Delay(0.01, 0, 6), 0.166)
+        check("but not on the file's word alone",
+              events.clock_for(d, 30).contact(row) == 300)
+        (d / "offset.txt").write_text("2")
+        check("a hand-set offset still wins, and is still whole frames",
+              events.clock_for(d, 30).contact(row) == 298)
 
 
 def _exact_angle_serve(ready: float, drop_min: float) -> pose.PoseTrack:
@@ -151,16 +242,16 @@ def test_drop_angle_comes_from_the_frame_it_reports() -> None:
     quotes 86 deg against a frame showing 130.
     """
     tr = _exact_angle_serve(ready=40.0, drop_min=130.0)
-    ev = events.detect(tr, audio_frame=6000 + 75 + 2)
+    ev = events.detect(tr, audio_frame=6000 + 75)
     check("serve accepted", not ev.rejected, ev.rejected)
-    if ev.rejected or "racket_drop" not in ev.frames:
+    if ev.rejected or ev.fold is None:
         return
 
     sh = events._smooth(tr.xy[:, pose.R_SHOULDER])
     el = events._smooth(tr.xy[:, pose.R_ELBOW])
     wr = events._smooth(tr.xy[:, pose.R_WRIST])
     angle = events._elbow_angle(sh, el, wr)
-    at_frame = angle[ev.frames["racket_drop"] - tr.start_frame]
+    at_frame = angle[ev.fold - tr.start_frame]
 
     # The fixture is only meaningful while the two windows still disagree; if
     # a future change makes them identical this stops testing anything, so
@@ -171,7 +262,7 @@ def test_drop_angle_comes_from_the_frame_it_reports() -> None:
     raw_min = float(np.nanmin(angle[d_lo:d_hi]))
     check("the fixture still contains a deeper pre-serve fold",
           raw_min < at_frame - 20.0,
-          f"raw window min {raw_min:.1f} vs {at_frame:.1f} at the drop")
+          f"raw window min {raw_min:.1f} vs {at_frame:.1f} at the fold")
 
     check("the reported angle is the angle at the reported frame",
           abs(at_frame - ev.drop_angle) < 1.0,
@@ -188,7 +279,7 @@ def test_no_drop_rejected() -> None:
     tr.xy[:, pose.R_WRIST, 1] = 380.0
     tr.xy[:, pose.R_WRIST, 0] = 905.0 + 300 * np.exp(
         -((np.arange(tr.n_frames) - 75) / 4.0) ** 2)
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     check("a flat arm swung below head height is rejected",
           ev.rejected.startswith(("not-overhead", "slow-swing")),
           ev.rejected or "kept")
@@ -203,7 +294,7 @@ def test_shallow_drop_kept_when_overhead() -> None:
     tr.xy[:, pose.R_WRIST, 0] = 905.0 + 300 * np.exp(
         -((np.arange(tr.n_frames) - 75) / 4.0) ** 2)
 
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     check("a shallow drop with an overhead contact is kept",
           not ev.rejected, ev.rejected or "kept")
     check("and is flagged shallow rather than silently normal",
@@ -258,7 +349,7 @@ def test_slow_swing_rejected() -> None:
     tr = synth_serve()
     tr.xy[:, pose.R_WRIST, 1] += 260 * np.exp(
         -((np.arange(tr.n_frames) - 75) / 4.0) ** 2)   # cancel the whip
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     check("slow swing rejected", ev.rejected.startswith("slow-swing"),
           ev.rejected or "kept")
 
@@ -275,13 +366,13 @@ def test_contact_frame_must_have_been_seen() -> None:
     would be the elbow-flexion drop gate all over again.
     """
     tr = synth_serve()
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     check("a confidently tracked contact is kept", not ev.rejected,
           ev.rejected or "kept")
 
     blind = synth_serve()
     blind.visibility[75, pose.R_WRIST] = 0.12     # contact frame only
-    ev = events.detect(blind, audio_frame=6077)
+    ev = events.detect(blind, audio_frame=6075)
     check("an unseen wrist at contact is rejected",
           ev.rejected.startswith("contact-not-visible"),
           ev.rejected or "kept")
@@ -292,7 +383,7 @@ def test_contact_frame_must_have_been_seen() -> None:
     # far below the shoulder, but confidently tracked, is a measurement.
     low = synth_serve()
     low.xy[:, pose.R_WRIST, 1] += 200.0
-    ev = events.detect(low, audio_frame=6077)
+    ev = events.detect(low, audio_frame=6075)
     check("a confidently tracked LOW contact is still measured",
           not ev.rejected.startswith("contact-not-visible"),
           ev.rejected or "kept")
@@ -308,7 +399,7 @@ def test_follow_through_window_is_the_one_the_code_uses() -> None:
     """
     lo, hi = events.FOLLOW_THROUGH_WINDOW
     tr = synth_serve()
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     f = ev.frames.get("follow_through", -1) - ev.contact
     check("follow-through lands inside the declared window",
           int(lo * FPS) <= f <= int(hi * FPS),
@@ -338,7 +429,7 @@ def test_pose_cache_roundtrip() -> None:
 
 def test_crop_geometry() -> None:
     tr = synth_serve()
-    ev = events.detect(tr, audio_frame=6077)
+    ev = events.detect(tr, audio_frame=6075)
     box = crop.compute(tr, 1920, 1080, frames=[f for _, f in ev.ordered()])
     aspect = box.width / box.height
     check("crop aspect is 3:4 portrait", abs(aspect - 0.75) < 0.02,
@@ -1651,7 +1742,7 @@ def test_reject_list_is_a_session_fact() -> None:
     front page and the summary `index.py` reads -- did not, so the only
     documented case could not reach the report at all and had to be retyped on
     every other command line. That is the same silent-disagreement shape the
-    audio offset had before `events.offset_for`.
+    audio offset had before `events.clock_for`.
     """
     from tennis import session
 
@@ -3107,6 +3198,10 @@ def test_the_export_says_what_is_true_of_this_session() -> None:
 
 def main() -> int:
     print("checkpoints");            test_checkpoints()
+    print("racket drop");            test_the_drop_is_where_the_forearm_hangs_lowest()
+    print("contact");                test_a_struck_ball_leaves_its_curve()
+    print("       ");                test_a_video_s_serves_agree_on_one_delay()
+    print("       ");                test_the_clock_is_one_file_that_every_script_reads()
     print("drop angle/frame");       test_drop_angle_comes_from_the_frame_it_reports()
     print("rejections");             test_no_drop_rejected(); test_slow_swing_rejected()
     print("          ");             test_contact_frame_must_have_been_seen()

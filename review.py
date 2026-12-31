@@ -68,7 +68,7 @@ METRICS = {
 }
 
 
-def _collect(rows, tracks, rh: bool, offset: int | None = None,
+def _collect(rows, tracks, rh: bool, clock,
              racket_tracks: dict | None = None):
     """Per-serve metric values, keyed by serve index.
 
@@ -96,8 +96,8 @@ def _collect(rows, tracks, rh: bool, offset: int | None = None,
     for tr in tracks:
         if tr.serve_index not in rows:
             continue
-        ev = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                           right_handed=rh, audio_offset=offset)
+        ev = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                           right_handed=rh, audio_offset=0)
         if ev.rejected:
             continue
         torso = float(np.nanmedian(tr.torso_length()))
@@ -107,7 +107,7 @@ def _collect(rows, tracks, rh: bool, offset: int | None = None,
         if "racket_drop" in ev.frames:
             new_frame = racket.refine_drop(ev, racket_tracks.get(tr.serve_index))
             if new_frame is not None:
-                ev.frames["racket_drop"] = new_frame
+                ev.drop_seen(new_frame)
 
         xy = tr.xy.copy()
         for j in {S, E, W, *pose.SKELETON_JOINTS}:
@@ -121,7 +121,9 @@ def _collect(rows, tracks, rh: bool, offset: int | None = None,
         ts, te = g("trophy", S), g("trophy", E)
         if np.all(np.isfinite([ts, te])):
             vals["trophy_elbow"] = (ts[1] - te[1]) / torso
-        ds, de, dw = g("racket_drop", S), g("racket_drop", E), g("racket_drop", W)
+        i = -1 if ev.fold is None else ev.fold - tr.start_frame
+        ds, de, dw = (xy[i, j] if 0 <= i < tr.n_frames
+                      else np.full(2, np.nan) for j in (S, E, W))
         if np.all(np.isfinite([ds, de, dw])):
             vals["drop_angle"] = _angle(ds, de, dw)
         cs, ce, cw = g("contact", S), g("contact", E), g("contact", W)
@@ -181,7 +183,7 @@ def main() -> int:
 
     info = videoio.probe(args.video)
     out_dir = ROOT / "output" / info.stem
-    offset = events.offset_for(out_dir)
+    clock = events.clock_for(out_dir, info.fps)
     rows = {int(r["index"]): r
             for r in csv.DictReader(open(out_dir / "serves.csv"))}
     tracks = pose.load(ROOT / "cache" / info.stem / "pose.npz")
@@ -190,7 +192,7 @@ def main() -> int:
     racket_tracks = {t.serve_index: t for t in
                      racket.load(ROOT / "cache" / info.stem / "racket.npz")}
 
-    data = _collect(rows, tracks, not args.left_handed, offset, racket_tracks)
+    data = _collect(rows, tracks, not args.left_handed, clock, racket_tracks)
     if not data:
         print("no usable serves", file=sys.stderr)
         return 1

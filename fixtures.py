@@ -30,7 +30,7 @@ import numpy as np
 from scipy import signal
 
 import metrics
-from tennis import audio, ball, crop, events, pose, segment, videoio
+from tennis import audio, ball, crop, events, pose, segment, timing, videoio
 
 ROOT = Path(__file__).parent
 RESOURCES = ROOT / "android" / "engine" / "src" / "test" / "resources"
@@ -502,7 +502,7 @@ def _events_fixtures() -> dict:
             "xy": {str(k): [nn(r) for r in track.xy[:, k].astype(float)] for k in lm},
             "visibility": {str(k): nn(track.visibility[:, k].astype(float)) for k in lm},
             "expected": {
-                "contact": ev.contact, "frames": ev.frames,
+                "contact": ev.contact, "frames": ev.frames, "fold": ev.fold,
                 "peak_speed": ev.peak_speed, "rejected": ev.rejected,
                 "shallow_drop": ev.shallow_drop,
                 "drop_angle": None if not np.isfinite(ev.drop_angle) else ev.drop_angle,
@@ -542,6 +542,101 @@ def _events_fixtures() -> dict:
     pose._nanmean = _real_nanmean
     events.MIN_OVERHEAD_RISE = _real_rise
     return {"cases": cases}
+
+
+def tossed(rng, fps: float, strike: float, *, ppm: float = 165.0,
+           seconds: float = 1.6, lost: int = 0, fence: bool = False,
+           junk: int = 3, seen: float = 0.95, off: float = 0.0):
+    """(sightings, first frame, hitting wrist) of a scripted toss struck at
+    `strike`, a frame and a part of one, `ppm` pixels to the metre.
+
+    The ball flies one curve until the strike and is far away a picture later.
+    Every picture also offers a few things that are not the ball. `lost` hides
+    it for that many pictures before the strike, and `off` ends its flight that
+    many metres from the hand.
+    """
+    n = int(round(seconds * fps))
+    first = int(strike) - n + int(0.35 * fps)
+    a = timing.GRAVITY * ppm / (2 * fps ** 2)
+    apex = strike - 0.45 * fps
+    y0, x0 = 260.0, 700.0
+    top = y0 - a * (strike - apex) ** 2
+    sightings = []
+    for f in range(first, first + n):
+        here = [(float(rng.uniform(300, 1100)), float(rng.uniform(0, 420)))
+                for _ in range(junk)]
+        if fence:
+            here.append((520.0 + float(rng.normal(0, 0.4)), 210.0))
+        if f <= strike - lost and rng.random() < seen:
+            y = top + a * (f - apex) ** 2
+            if 0 <= y < 420:
+                here.insert(int(rng.integers(0, len(here) + 1)),
+                            (x0 - 0.4 * (f - apex) + float(rng.normal(0, 0.6)),
+                             y + float(rng.normal(0, 0.6))))
+        sightings.append(np.array(here, float).reshape(-1, 2))
+    hand = np.column_stack([
+        np.full(n, x0 + 0.3 * ppm + off * ppm),
+        y0 + 0.5 * ppm + 0 * np.arange(n)])
+    return sightings, first, hand
+
+
+def _timing_fixtures() -> dict:
+    """tennis/timing.py as the oracle: where a toss ends, and the vote. And the
+    racket drop, whose window hangs on the same contact."""
+    rng = np.random.default_rng(20)
+    tosses = []
+
+    def add(name, fps, strike, *, torso=60.0, height=1080, note, **kw):
+        s, first, hand = tossed(rng, fps, strike, **kw)
+        s = [np.round(p, 3) for p in s]
+        hand = np.round(hand, 3)
+        end = timing.toss_end(s, first, fps, hand, torso, height)
+        tosses.append({
+            "name": name, "note": note, "fps": fps, "first": first,
+            # The port measures the true torso; see Metrics.kt, DESKTOP_TORSO.
+            "torso": torso / DESKTOP_TORSO, "height": height,
+            "sightings": [[list(map(float, q)) for q in p] for p in s],
+            "hand": [list(map(float, q)) for q in hand],
+            "expected": None if end is None else
+            {"frame": end.frame, "n": end.n, "x": end.x, "y": end.y}})
+
+    add("plain-60", 60, 1000.4, note="struck between 1000 and 1001")
+    add("plain-30", 30, 1000.7, note="the same at 30 fps")
+    add("fence", 30, 1000.2, fence=True, note="a ball stuck in the fence")
+    add("busy", 60, 1000.5, junk=10, note="leaves in the wind")
+    add("patchy", 60, 1000.3, seen=0.7, note="seen in two pictures of three")
+    add("lost-early", 60, 1000.5, lost=9, note="lost in the trees before the strike")
+    add("far-from-hand", 60, 1000.5, off=2.0,
+        note="the flight ends where no racket is")
+    add("no-ball", 30, 1000.5, seen=0.0, note="nothing but leaves")
+
+    votes = []
+    for fps, delay, n, slips, wobble in (
+            (30, 0.012, 12, 0, 0.0), (30, 0.170, 18, 5, 0.002),
+            (60, 0.000, 12, 4, 0.002), (25, -0.02, 6, 0, 0.0),
+            (30, 0.010, 2, 0, 0.0), (30, 0.150, 2, 0, 0.0),
+            (30, 0.060, 1, 0, 0.0), (60, 0.010, 4, 3, 0.0), (30, 0.0, 0, 0, 0.0)):
+        strike = rng.uniform(100, 5000, n)
+        last = np.floor(strike).astype(int)
+        last[:slips] -= rng.integers(2, 8, slips)
+        heard = np.round(strike + fps * (delay + rng.normal(0, 1, n) * wobble), 4)
+        ends = [(float(h), int(e)) for h, e in zip(heard, last)]
+        d = timing.agree(ends, fps)
+        votes.append({"fps": fps, "ends": [list(e) for e in ends],
+                      "expected": {"seconds": d.seconds, "serves": d.serves,
+                                   "of": d.of}})
+
+    # Where the forearm hangs lowest, off the same clock.
+    drops = []
+    for fps, low, after in ((30, -4, 0), (60, -8, 0), (60, -9, 114), (240, -31, 0),
+                            (25, -9, 0), (25, -1, 0), (30, None, 0)):
+        t = (np.arange(3 * fps) - 2 * fps) / fps
+        below = t * np.nan if low is None else \
+            30 - 400 * np.abs(t - low / fps) + rng.normal(0, 0.5, len(t))
+        drops.append({"fps": fps, "contact": 2 * fps, "after": after,
+                      "below": [None if np.isnan(v) else float(v) for v in below],
+                      "expected": events._lowest_forearm(below, 2 * fps, fps, after)})
+    return {"tosses": tosses, "votes": votes, "drops": drops}
 
 
 def _crop_fixtures() -> dict:
@@ -1056,6 +1151,8 @@ def build_dsp_fixtures(out_dir: Path) -> list[Path]:
     written.append(_write(out_dir / "stats" / "cases.json", _stats_fixtures()))
     written.append(_write(out_dir / "events" / "cases.json",
                           _events_fixtures()))
+    written.append(_write(out_dir / "timing" / "cases.json",
+                          _timing_fixtures()))
     written.append(_write(out_dir / "crop" / "cases.json", _crop_fixtures()))
     written.append(_write(out_dir / "session" / "metrics_csv.json",
                           _metrics_csv_fixtures()))

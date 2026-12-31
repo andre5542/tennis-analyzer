@@ -36,15 +36,17 @@ ROOT = Path(__file__).resolve().parent.parent
 # a whole, so re-rendering one clip does not mark the rest current.
 SOURCES: dict[str, tuple[str, ...]] = {
     "toss.csv": ("toss.py", "tennis/ball.py", "tennis/events.py",
-                 "tennis/stature.py", "./height.txt"),
+                 "tennis/stature.py", "./height.txt", "./timing.json"),
+    "timing.json": ("tennis/timing.py", "tennis/ball.py"),
     "ballspeed.csv": ("ballspeed.py", "tennis/ballspeed.py",
                       "tennis/events.py", "./toss.csv", "./checkpoints.csv"),
     "slowmo": ("slowmo.py",),
     "metrics.csv": ("metrics.py", "tennis/events.py", "tennis/pose.py",
                     "tennis/racket.py", "tennis/readings.py",
-                    "tennis/stats.py", "./toss.csv", "./readings.csv"),
+                    "tennis/stats.py", "./toss.csv", "./readings.csv",
+                    "./timing.json"),
     "summary.json": ("report.py", "tennis/events.py", "tennis/pose.py",
-                     "tennis/racket.py", "./readings.csv",
+                     "tennis/racket.py", "./readings.csv", "./timing.json",
                      "tennis/serve_type.py", "tennis/stats.py",
                      "./toss.csv", "./ballspeed.csv", "./outcomes.csv"),
     # A groundstroke session writes a summary.json too, from a different
@@ -56,7 +58,8 @@ SOURCES: dict[str, tuple[str, ...]] = {
     # documents for `./toss.csv`: the code dependency is easy to see and the
     # data one is not.
     "outcomes.csv": ("outcomes.py", "tennis/gesture.py", "./checkpoints.csv"),
-    "checkpoints.csv": ("pass2.py", "tennis/events.py", "tennis/racket.py"),
+    "checkpoints.csv": ("pass2.py", "tennis/events.py", "tennis/racket.py",
+                        "./timing.json"),
 }
 
 

@@ -1,6 +1,7 @@
 package tennis.app.ui
 
 import tennis.engine.capture.Framing
+import tennis.engine.events.Timing
 import tennis.engine.metrics.History
 import tennis.engine.metrics.Metrics
 import tennis.engine.metrics.Practice
@@ -38,7 +39,7 @@ object Words {
         "trophy_knee_ang" to "Knee angle at trophy",
         "trophy_shoulder_tilt" to "Shoulder tilt at trophy",
         "trophy_toss_arm" to "Racket elbow when the toss arm peaks",
-        "drop_elbow_ang" to "Elbow fold at the drop",
+        "drop_elbow_ang" to "Deepest elbow fold",
         "contact_wrist_h" to "Wrist height at contact",
         "contact_elbow_ang" to "Arm extension at contact",
         "min_knee_ang" to "Deepest knee bend",
@@ -195,6 +196,10 @@ object Words {
         r.points.joinToString(", ") { value(id, it.row.median) } + "."
 
     private fun size(id: String, v: Double) = value(id, abs(v)).removePrefix("+")
+
+    /** Said only when the ball gave no answer: contact then rests on the sound alone. */
+    fun timing(d: Timing.Delay): String? = if (d.serves > 0) null else
+        "The ball could not be followed up to your strike, so contact goes by the sound alone. It can be a picture or two off."
 
     /** What could not be read of the tosses, and what would let it be. Nothing when all were. */
     fun toss(serves: Int, r: Toss.Resolved, metres: Boolean): List<String> {

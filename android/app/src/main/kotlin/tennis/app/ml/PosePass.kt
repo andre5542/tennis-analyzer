@@ -22,7 +22,8 @@ class PosePass(private val clip: Clip, private val work: SavedWork?, private val
     /** The windows of a piece read before, while it is being given back. */
     private var before: Iterator<PoseTrack>? = null
     private val read = ArrayList<PoseTrack>()
-    private var box = CropBox(0, 0, 0, 0)
+    /** Where the player was in each serve's first window. */
+    private val boxes = HashMap<Int, CropBox>()
 
     // Where the time goes, for the log: ANDROID.md still wants it from a phone.
     private var frames = 0
@@ -61,34 +62,24 @@ class PosePass(private val clip: Clip, private val work: SavedWork?, private val
     override fun close() { runner?.close(); runner = null }
 
     /**
-     * Pose over one window; null when nothing could be decoded there. [again] is for another reading
-     * of the serve just read: the player is where they were, so the last box does, and the small
-     * pictures are not made twice.
+     * Pose over one window; null when nothing could be decoded there. [again] is this serve as it was
+     * first read, for another reading of it: the player is where they were, so that box does.
      */
-    fun window(serveIndex: Int, start: Int, count: Int, again: Boolean = false, tick: () -> Unit = {}): PoseTrack? {
+    fun window(serveIndex: Int, start: Int, count: Int, again: PoseTrack? = null, tick: () -> Unit = {}): PoseTrack? {
         val first = start.coerceAtLeast(0)
         val n = minOf(count, clip.frameCount - first)
         if (n <= 0) return null
         before?.let { had ->
             val t = had.next()
             check(t.startFrame == first && t.nFrames == n) { "saved frames ${t.startFrame}+${t.nFrames}, wanted $first+$n" }
-            repeat(if (again) n else 2 * n) { tick() }
+            repeat(if (again != null) n else 2 * n) { tick() }
             return t
         }
 
         val began = System.nanoTime()
-        if (!again) {
-            val gh = MotionRoi.heightFor(clip.width, clip.height)
-            val roi = MotionRoi(MotionRoi.WIDTH, gh)
-            clip.decode(first, n) { _, f ->
-                val t0 = System.nanoTime()
-                roi.add(f.gray(MotionRoi.WIDTH, gh))
-                grayNs += System.nanoTime() - t0
-                tick()
-            }
-            box = MotionRoi.toFrame(roi.box(), clip.width, clip.height)
-        }
-        val box = box
+        val box = if (again == null) around(first, n, tick).also { boxes[serveIndex] = it }
+            // Not there when that first reading came from a stopped analysis.
+            else boxes.getOrPut(serveIndex) { around(again.startFrame, again.nFrames) {} }
 
         val xy = Array(n) { Array(Landmark.COUNT) { doubleArrayOf(Double.NaN, Double.NaN) } }
         val vis = Array(n) { DoubleArray(Landmark.COUNT) }
@@ -119,6 +110,19 @@ class PosePass(private val clip: Clip, private val work: SavedWork?, private val
         bitmap.recycle()
         totalNs += System.nanoTime() - began
         return PoseTrack(serveIndex, first, clip.fps, xy, vis).also(read::add)
+    }
+
+    /** The part of the picture where something moved: where the player is. */
+    private fun around(first: Int, n: Int, tick: () -> Unit): CropBox {
+        val gh = MotionRoi.heightFor(clip.width, clip.height)
+        val roi = MotionRoi(MotionRoi.WIDTH, gh)
+        clip.decode(first, n) { _, f ->
+            val t0 = System.nanoTime()
+            roi.add(f.gray(MotionRoi.WIDTH, gh))
+            grayNs += System.nanoTime() - t0
+            tick()
+        }
+        return MotionRoi.toFrame(roi.box(), clip.width, clip.height)
     }
 
     /** One track over the whole clip, a box per chunk, for footage with no sound to find serves by. */

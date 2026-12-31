@@ -119,12 +119,12 @@ object Metrics {
                 Math.toDegrees(atan2(tSh[1] - tOsh[1], abs(tSh[0] - tOsh[0]) + 1e-6))
         }
 
-        if ("racket_drop" in ev.frames) {
+        ev.fold?.let { it - start }?.let { fold ->
             // The racket elbow where the TOSS arm peaks -- not at the trophy frame, which is
             // anchored to that arm, so measuring there would be circular.
             val sOpp = sm.getValue(oppS)
             val lo = max(0, idx("contact") - (1.3 * track.fps).toInt())
-            val hi = idx("racket_drop")
+            val hi = fold
             // hi > lo and a finite sample: np.nanargmax raises on an all-NaN slice (a crash, not a bad number).
             if (hi > lo) {
                 var pk = -1
@@ -138,7 +138,7 @@ object Metrics {
                     if (a.isFinite()) out["trophy_toss_arm"] = a
                 }
             }
-            val dSh = at("racket_drop", s); val dEl = at("racket_drop", e); val dWr = at("racket_drop", w)
+            val dSh = sm.getValue(s)[fold]; val dEl = sm.getValue(e)[fold]; val dWr = sm.getValue(w)[fold]
             if (finite(dSh, dEl, dWr)) out["drop_elbow_ang"] = angle(dSh, dEl, dWr)
         }
 

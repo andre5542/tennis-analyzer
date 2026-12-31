@@ -63,9 +63,13 @@ object BallPixels {
      * The roundest thing in [now], picture [frame], that is in neither [before] nor [after]; or
      * null. `ball.detect` says why both: against one of them, a ball shows where it was as well.
      */
-    fun moved(frame: Int, before: IntArray, now: IntArray, after: IntArray, w: Int, h: Int): Blob? {
+    fun moved(frame: Int, before: IntArray, now: IntArray, after: IntArray, w: Int, h: Int): Blob? =
+        movers(frame, before, now, after, w, h).maxByOrNull { it.score }
+
+    /** Everything ball-sized and round that did so. */
+    fun movers(frame: Int, before: IntArray, now: IntArray, after: IntArray, w: Int, h: Int): List<Blob> {
         val mask = BooleanArray(w * h) { abs(now[it] - before[it]) > DIFF_THRESHOLD && abs(after[it] - now[it]) > DIFF_THRESHOLD }
-        var best: Blob? = null
+        val out = ArrayList<Blob>()
         // `findContours` hands its shapes back last found first, which settles who wins a tie.
         for (b in blobs(open(mask, w, h, 1, 0), w).asReversed()) {
             val area = outlineArea(b)
@@ -73,9 +77,9 @@ object BallPixels {
             val (cx, cy, r) = enclosingCircle(b)
             val round = area / (Math.PI * r * r)
             if (r < 2 || round < MIN_CIRCULARITY) continue
-            if (best == null || round > best.score) best = Blob(frame, cx, cy, round)
+            out += Blob(frame, cx, cy, round)
         }
-        return best
+        return out
     }
 
     /** Erode then dilate with a square reaching [back] pixels up-left and [ahead] down-right. */

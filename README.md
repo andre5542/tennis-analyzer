@@ -7,8 +7,8 @@ metrics.
 No GPU. An 8-minute video costs ~45 s for segmentation and ~7 min for pose.
 Everything downstream re-runs in seconds from cache.
 
-**The Android APK is untested for now.** It works in an emulator. It has not
-finished an analysis on a real phone yet. See [the app](#android-app).
+**The Android app is new.** It has analysed a video on one real phone. Nobody has
+checked how right its numbers are there yet. See [the app](#android-app).
 
 ## What it looks like
 
@@ -348,31 +348,29 @@ The reasons and measurements behind these are in `FILMING.md`.
 
   Two traps that come with it. The pose reports ~0.98 confidence on frames
   where the racket is a blur, so nothing flags the problem for you. And the
-  racket-drop checkpoint is unreliable there for a reason blur makes worse: it
-  keys on elbow flexion, which stops tracking the racket when the drop comes
-  from shoulder rotation instead.
+  racket-drop checkpoint is unreliable there: it goes by the forearm, and a
+  blurred one is a guess.
 
 ## Known limits
 
-- **30 fps cannot resolve contact exactly.** True contact falls between
-  frames, so the audio offset lands the median correctly and the residual
-  ±1 frame is irreducible. That is why a window of frames is saved per
-  checkpoint rather than a single frame. The offset is a *physical* delay and
-  is held in seconds (`events.DEFAULT_AUDIO_OFFSET_S`), converted at each
-  video's own rate — a frame count is right at one frame rate only, and
-  `--audio-offset` overrides in frames when you mean exactly that.
-- The audio transient trails true contact by AAC decoder priming (~48 ms,
-  fixed) plus acoustic travel (varies with camera distance) — so the offset is
-  per-video, not a constant.
+- **30 fps cannot show contact exactly.** The strike falls between two pictures.
+  The nearest one is marked, so it can be half a picture off. A window of frames
+  is saved for each checkpoint for this reason.
+- **Contact is timed from the sound of the strike, and the sound is late.** How
+  late differs from video to video. The tossed ball gives the answer: it stops
+  following its curve when the racket hits it. The serves of a video vote on one
+  delay (`tennis/timing.py`). Some videos do not show the ball up to the strike.
+  They get a usual delay of 10 ms, and contact can then be a picture or two off.
+  To set it by hand, use `--audio-offset` or `offset.txt`, in frames.
 - **Pronation needs 120 fps.** It completes in 30–50 ms; at 30 fps you get one
   motion-blurred frame inside that window. No processing recovers it.
 - `racket_drop` comes from the racket itself on side footage — a COCO object
   detector finds it and `racket.refine_drop` takes the frame it is lowest at,
-  which also gives *how deep* the drop went in torso lengths. Elbow flexion is
-  the fallback for everything else (rear footage, 30 fps, a track too short to
-  show the racket turning around); it marks the same instant mechanically but
-  cannot measure depth, and it lands early on a player whose drop comes largely
-  from shoulder rotation.
+  which also gives *how deep* the drop went in torso lengths. For everything else
+  (rear footage, 30 fps, a track too short to show the racket turning around) it
+  is the moment the forearm hangs lowest, 0.08 to 0.22 s before contact. That
+  cannot measure depth. The deepest elbow fold comes earlier, with the racket
+  still up, and is measured where it is.
 - **Racket-head speed needs 60 fps and is not comparable below it.** The peak
   is a single-frame spike, so halving the sample rate measures a two-frame
   average of it: decimated 60 fps tracks report 0.69× and real 30 fps sessions
@@ -495,7 +493,7 @@ pass1.py         segmentation: audio + motion -> serves.csv
 pass2.py         pose + racket tracking + checkpoint extraction + sheets
 metrics.py       mechanics summary from cached landmarks
 toss.py          ball tracking -> toss height and placement
-pose_check.py    verify MediaPipe works; measure the audio offset
+pose_check.py    verify MediaPipe works; compare the sound with the wrist
 inspect_serve.py dump a frame strip around any detection
 slowmo.py        per-serve slowed clips
 ballspeed.py     outgoing ball speed from the frames after contact
@@ -540,8 +538,8 @@ tennis/
 
 ## Android app
 
-**The APK is untested for now.** It works in an emulator, on short public clips.
-It has not finished an analysis on a real phone yet.
+**The app is new.** It works in an emulator, on short public clips. It has analysed
+a video on one real phone. Nobody has checked how right its numbers are there yet.
 
 `android/` holds a native port that runs on the phone alone: film or import a
 session, get the serves, the checkpoint frames and the numbers. `ANDROID.md`

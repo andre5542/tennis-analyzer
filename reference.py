@@ -260,7 +260,7 @@ def main() -> int:
                 if new_frame is not None and "racket_drop" in ev.frames:
                     print(f"  serve {i}: racket drop {ev.frames['racket_drop']}"
                           f" -> {new_frame} ({rk.n} sightings)")
-                    ev.frames["racket_drop"] = new_frame
+                    ev.drop_seen(new_frame)
 
         box = cropmod.compute(track, info.width, info.height,
                               frames=[f for _, f in ev.ordered()])

@@ -107,6 +107,18 @@ class YuvFrameTest {
     }
 
     @Test
+    fun `a moment falls between the pictures shown around it`() {
+        val even = FrameIndex(LongArray(100) { 5_000 + it * 40_000L })
+        assertEquals(10.5, even.placeAt(0.42), 1e-9)
+        assertEquals(-1.0, even.placeAt(-0.04), 1e-9)
+        assertEquals(101.0, even.placeAt(4.04), 1e-9)
+        // Three pictures the phone never took: the average rate would be off by up to three.
+        val gap = FrameIndex(LongArray(100) { (if (it < 50) it else it + 3) * 40_000L })
+        assertEquals(60.25, gap.placeAt(63.25 * 0.04), 1e-9)
+        assertEquals(49.5, gap.placeAt(51 * 0.04), 1e-9)
+    }
+
+    @Test
     fun `uneven frame times are noticed and rounded ones are not`() {
         assertFalse(FrameIndex(LongArray(60) { Math.round(it * 1e6 / 59.94) }).variableRate)
         var t = 0L

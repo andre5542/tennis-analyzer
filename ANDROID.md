@@ -5,8 +5,8 @@ session in the app or import a video; it finds the serves, keeps the checkpoint
 frames and reports the numbers. Nothing is uploaded: the app asks for no
 network permission to analyse a session.
 
-**The APK is untested for now.** It works in an emulator, on short public clips.
-It has not finished an analysis on a real phone yet.
+**The app is new.** It works in an emulator, on short public clips. It has analysed
+a video on one real phone. Nobody has checked how right its numbers are there yet.
 
 ![Four screens of the Android app, in order: a new session, what it says about the video, the contact point, and the numbers at trophy](docs/pictures/android-app.jpg)
 
@@ -87,14 +87,14 @@ The rule is that the port reproduces the desktop's numbers on the same input.
   as when it is left alone (`emulator_interrupt.sh`).
 
 Two differences are deliberate. The port has no racket detector, so it has no
-racket-head metrics and finds the drop from elbow flexion. And it measures the
+racket-head metrics and finds the drop from the forearm. And it measures the
 real torso, where the desktop's unit is smaller (see `CLAUDE.md`):
 `Events.DESKTOP_TORSO` converts the thresholds.
 
 ## Not done yet
 
-- Tried on an emulator only for speed and accuracy, not timed on a real phone.
-  The GPU delegate cannot run there.
+- Speed and accuracy are measured on an emulator only, not on a real phone. The
+  GPU delegate cannot run there.
 - At 25 or 30 fps contact falls between two pictures, and the arm opens by about
   30 degrees from one to the next there. No second reading fixes that. Film at 60.
 - No coaching text. If it ever comes, it should send one serve's frames with the
@@ -113,8 +113,6 @@ cd android
 ```
 
 ## Installing it, and its updates
-
-The APK is untested on a real phone for now.
 
 Every change to `android/` on `main` publishes a Nightly, a pre-release on
 GitHub. The `Promote release` workflow makes a Nightly the stable release. This

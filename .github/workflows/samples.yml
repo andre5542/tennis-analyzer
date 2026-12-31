@@ -20,6 +20,7 @@ on:
       - "tennis/pose.py"
       - "tennis/readings.py"
       - "tennis/segment.py"
+      - "tennis/timing.py"
       - ".github/workflows/samples.yml"
   schedule:
     - cron: "17 6 * * 1"   # weekly, to notice a dead link or a broken stage
@@ -51,6 +52,9 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
           curl -sfL -o models/efficientdet_lite0.tflite \
             https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
+
+      - name: Contact, on serves whose strike a person marked
+        run: python samples.py timing
 
       - name: Probe every candidate
         # On a push of samples.py too, since that is when the list changes.

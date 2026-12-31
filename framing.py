@@ -46,14 +46,14 @@ def _serve_geometry(stem: str) -> dict:
     tracks = pose.load(npz)
     rows = {int(r["index"]): r
             for r in csv.DictReader(open(out_dir / "serves.csv"))}
-    offset = events.offset_for(out_dir)
+    clock = events.clock_for(out_dir, info.fps)
 
     feet, torsos, noses, wrists, frames, mids = [], [], [], [], [], []
     for tr in tracks:
         if tr.serve_index not in rows:
             continue
-        ev = events.detect(tr, int(rows[tr.serve_index]["frame"]),
-                           right_handed=True, audio_offset=offset)
+        ev = events.detect(tr, clock.contact(rows[tr.serve_index]),
+                           right_handed=True, audio_offset=0)
         if ev.rejected or "trophy" not in ev.frames:
             continue
         with np.errstate(all="ignore"):

@@ -104,7 +104,7 @@ class AnalysisTest {
         val s = analyse("side_toss.mp4", heightM = 1.80)
         assertFalse("${s.warnings}", s.roughMetres)
         assertEquals(3, s.serves.size)
-        // Drawn 0.45, 0.60 and 0.75 m above the frame the ball is hit in, which may be read one frame off.
+        // Drawn 0.45, 0.60 and 0.75 m above the strike, which falls between two pictures: one is read.
         s.serves.map { it.values.getValue("toss_height") }.zip(listOf(0.45, 0.60, 0.75)).forEach { (read, drawn) ->
             assertEquals("${s.warnings}", drawn, read, 0.16)
         }

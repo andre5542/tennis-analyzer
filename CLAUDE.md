@@ -67,10 +67,15 @@ Segmentation and timing
   strike. `segment._split` suppresses non-maxima inside a cluster; a suppressed
   transient belongs to the peak that suppressed it, not the nearest one. Prefer
   adding candidates to re-timing them: pass 2 rejects extra ones.
-- The audio-to-contact offset is per session: acoustic travel depends on camera
-  distance. It lives in `output/<stem>/offset.txt` and is read through
-  `events.offset_for()`. After any change, check that the contact metrics got
-  tighter. `checkcontact.py` can check it from the ball, side view only.
+- How long the sound trails the strike differs per video, and a wrong constant looks
+  right: 2/30 s stood here for months, for a decoder delay the files never had, and
+  put contact two pictures early on every one. `tennis/timing.py` (`Timing.kt`)
+  reads it off the tossed ball and the video's serves vote on it. A hand-set
+  `offset.txt` still wins. Read it through `events.clock_for()`, which takes the
+  delay off before rounding to a frame.
+- The deepest elbow fold is not the racket drop. It comes 0.16 to 0.28 s before
+  contact, with the racket still up (`ServeEvents.fold`). The racket hangs lowest at
+  0.12 to 0.16 s, near where the forearm does (`events.DROP_RANGE_S`).
 - Peak wrist speed is not contact; it lands late. The wrist's highest point is
   not either; it lands early, the racket still lying back. Contact is the audio
   transient, or with no sound the straightest arm just after that highest

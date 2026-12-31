@@ -152,14 +152,15 @@ def main() -> int:
                   "alone, and contact is less precise than with sound")
 
         # Not a blocker: the footage is fine and the session is usable, it
-        # just cannot be trusted at the default offset. Worth saying here
+        # just cannot be trusted at the usual delay. Worth saying here
         # because this is the last moment before a 40-minute pipeline run
         # produces numbers that look right. See videoio.AUDIO_START_MAX.
         if info.has_audio and info.audio_start > videoio.AUDIO_START_MAX:
             print(f"  ! audio starts {info.audio_start*1000:.0f} ms after the "
                   f"video (healthy files are under "
                   f"{videoio.AUDIO_START_MAX*1000:.0f})")
-            print(f"    every checkpoint will be placed late. Expect to need "
+            print(f"    if the ball cannot be followed up to the strike, every "
+                  f"checkpoint will be placed late. Then expect to need "
                   f"output/<stem>/offset.txt near "
                   f"{info.audio_lag_frames:.0f}; verify it by eye, do not "
                   f"take that number on trust")

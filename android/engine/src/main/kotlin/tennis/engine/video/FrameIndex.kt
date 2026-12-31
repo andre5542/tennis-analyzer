@@ -33,6 +33,15 @@ class FrameIndex(ptsUs: LongArray) {
 
     fun ptsOf(frame: Int): Long = pts[frame.coerceIn(0, pts.size - 1)]
 
+    /** [seconds] after the first picture, in pictures and parts of one, also where they are uneven. */
+    fun placeAt(seconds: Double): Double {
+        val us = firstUs + seconds * 1e6
+        if (us <= pts.first() || count < 2) return (us - pts.first()) * fps / 1e6
+        if (us >= pts.last()) return count - 1 + (us - pts.last()) * fps / 1e6
+        val i = pts.binarySearch(us.toLong()).let { if (it >= 0) it else -it - 2 }.coerceIn(0, count - 2)
+        return i + (us - pts[i]) / (pts[i + 1] - pts[i]).coerceAtLeast(1)
+    }
+
     /** The frame shown at [us], or the nearest one: decoders may round a timestamp. */
     fun frameAt(us: Long): Int {
         val i = pts.binarySearch(us)

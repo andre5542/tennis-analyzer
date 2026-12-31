@@ -26,6 +26,7 @@ class EventsTest {
                 exp["frames"].let { (it as Json.Obj).map.mapValues { e -> e.value.asInt() } },
                 ev.frames.toMap(), "$name: frames",
             )
+            assertEquals(exp["fold"].let { if (it is Json.Null) null else it.asInt() }, ev.fold, "$name: fold")
             assertEquals((exp["shallow_drop"] as Json.Bool).value, ev.shallowDrop, "$name: shallow_drop")
             assertRelClose(exp["peak_speed"].asDouble(), ev.peakSpeed, msg = "$name: peak_speed")
             val da = exp["drop_angle"].asDouble()

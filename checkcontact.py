@@ -1,8 +1,8 @@
 """Check the audio-derived contact frame against the ball itself.
 
-The audio-to-contact offset is per session and set by hand (see
-`events.offset_for`). This is how to tell whether the hand-set value is right,
-without trusting the thing being checked: it uses neither the audio nor the
+The audio-to-contact delay is per session, by the toss (`tennis/timing.py`) or set
+by hand (`offset.txt`). This is how to tell whether it is right, without trusting
+the thing being checked: it uses neither the audio nor the
 pose, only the pixels.
 
 The ball is in free flight either side of the strike, so its second difference
@@ -21,8 +21,8 @@ SIDE VIEWS ONLY, for the same reason ball speed is side-only: from behind, the
 struck ball leaves along the camera's own axis, so the trajectory break that
 this whole method rests on is barely in the image plane at all.
 
-A positive delta means contact happens LATER than the pipeline thinks, so the
-offset should be reduced by that many frames.
+A positive delta means contact happens LATER than the pipeline thinks, so a
+hand-set offset should be reduced by that many frames.
 """
 from __future__ import annotations
 
@@ -197,7 +197,7 @@ def main() -> int:
     print(f"  median delta {med:+.1f} frames  "
           f"(mean {np.mean(deltas):+.2f}, {dict(sorted(Counter(deltas).items()))})")
     current = out_dir / "offset.txt"
-    now = current.read_text().strip() if current.exists() else "default"
+    now = current.read_text().strip() if current.exists() else "by the toss, or the usual one"
     if abs(med) < 0.5:
         print(f"  offset {now} is right; contact lands on the ball.")
     else:
