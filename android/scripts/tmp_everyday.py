@@ -45,7 +45,7 @@ def pick(n):
     tap("Analyse a video"); time.sleep(2); tap(n); find("Where was the camera?")
 def share(n):
     u = f"content://media/external/video/media/{media_id(n)}"
-    say(sh(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -d {u} -t video/mp4 --eu android.intent.extra.STREAM {u} --grant-read-uri-permission").strip().split("\n")[0]); find("Where was the camera?")
+    say(sh(f"su 2000 am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -d {u} -t video/mp4 --eu android.intent.extra.STREAM {u} --grant-read-uri-permission").strip().split("\n")[0]); find("Where was the camera?"); find(n)
 def start(angle="From the side"): tap(angle); tap("Find my serves"); time.sleep(3)
 def progress(): return [t for t, _, _ in screen()]
 
@@ -78,7 +78,7 @@ elif what == "diag":
     start(); time.sleep(40)
     say(progress()[:4], sessions())
     t = adb("logcat", "-d", "-v", "brief", ok=False)
-    print("\n".join([l for l in t.split("\n") if re.search(r"codec|C2|goldfish|media|AnalyseS|Analysis|Tombstone|DEBUG|FATAL|avc:", l, re.I)][:260]))
+    print("\n".join([l for l in t.split("\n") if re.search(r"^./[^(]*(codec|c2|goldfish|c2-service|MediaCodec|AnalyseS|DEBUG|BufferPool|mapper|allocator|gralloc|crash)", l, re.I) or "goldfish" in l][:400]))
     raise SystemExit(0)
 elif what == "videos":
     want = [("silent.mp4", "From the side", 1, pick), ("rear.mp4", "From behind", 1, share), ("rotated.mp4", "From the side", 1, pick),
@@ -95,6 +95,7 @@ else:
     pick("silent.mp4"); start()
     say(progress()[:4]); tap("Don"); time.sleep(1)
     share("session.mp4"); start(); say("queue", queue(), progress()[:6])
+    if "Don’t allow" in progress(): tap("Don")
     until("both analysed, no notifications allowed", 1200, lambda: len(sessions()) == 2)
     assert not notes(), notes()
     sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")

@@ -10,14 +10,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        api: ["35", "36", "37.2"]
+        what: [update, videos, interrupted]
         include:
-          - { api: "37.0", target: google_apis }
-          - { api: "37.0", target: google_apis_ps16k }
-          - { api: "37.0", target: default }
-          - { api: "37.2", target: google_apis }
-          - { api: "36", target: google_apis }
+          - { api: "37.0", what: diag }
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -29,11 +27,11 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
+          target: google_apis
           arch: x86_64
           ram-size: 4096M
           disk-size: 4000M
           cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 -u android/scripts/tmp_everyday.py diag c
+          script: python3 -u android/scripts/tmp_everyday.py ${{ matrix.what }} c
