@@ -23,32 +23,17 @@ class ReadmeShots : ByTouch() {
     fun pictures() {
         File(target.filesDir, "sessions").deleteRecursively()
         ui.grantRuntimePermission(target.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
-        target.startActivity(Intent(target, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        waitFor("Before you film"); shoot("r1-empty")
-        target.startActivity(share("wide.mp4", "Tennis court.mp4"))
-        waitFor("Where was the camera?"); tap("From the side"); tap("Find my serves")
-        waitFor("Your usual serve", 300)
-        step("first") { shoot("r2-first") }
-        tap("Back")
-        waitFor("Analyse a video")
-        target.startActivity(share("upright.mp4", "My serve.mp4"))
-        waitFor("Where was the camera?"); tap("From the side"); waitFor("Height in cm, if you like"); shoot("r3-setup"); tap("Find my serves")
-        step("working") { waitFor("Watching each serve", 60); shoot("r4-working") }
+        target.startActivity(share("wide.mp4", "My serve.mp4"))
+        waitFor("Where was the camera?"); tap("From the side"); waitFor("Height in cm, if you like"); tap("Find my serves")
         waitFor("Your usual serve", 300)
         SystemClock.sleep(1500)
-        shoot("r5-session")
-        step("numbers") { waitFor("Knee angle at trophy"); shoot("r6-numbers") }
-        step("list") { waitFor("Wrist height at contact"); shoot("r7-numbers") }
+        step("top") { waitFor("1 serve, from the side"); shoot("s1-session") }
         step("serve") {
-            tap("Serve 1"); waitFor("At contact"); shoot("r8-contact")
-            tap("Trophy"); waitFor("before contact"); shoot("r9-trophy")
-            tap("Racket drop"); SystemClock.sleep(800); shoot("r10-drop")
+            tap("Serve 1"); waitFor("At contact"); shoot("s2-contact")
+            tap("Trophy"); waitFor("Elbow height at trophy"); shoot("s3-trophy")
+            waitFor("Trunk lean at trophy"); shoot("s4-trophy-numbers")
+            step("drop") { tap("Racket drop"); SystemClock.sleep(800); shoot("s5-drop") }
+            step("contact") { tap("Contact"); waitFor("Arm extension at contact"); shoot("s6-contact-numbers") }
         }
-        step("back") { tap("Back"); waitFor("Your usual serve") }
-        step("compare") {
-            tap("See it beside an earlier session"); waitFor("Then"); waitFor("Now"); shoot("r11-compare")
-            tap("Trophy"); SystemClock.sleep(800); shoot("r12-compare-trophy"); tap("Back")
-        }
-        step("home") { tap("Back"); waitFor("Analyse a video"); shoot("r13-home") }
     }
 }
