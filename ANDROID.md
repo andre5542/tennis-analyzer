@@ -5,6 +5,11 @@ session in the app or import a video; it finds the serves, keeps the checkpoint
 frames and reports the numbers. Nothing is uploaded: the app asks for no
 network permission to analyse a session.
 
+**The APK is untested for now.** It works in an emulator, on short public clips.
+It has not finished an analysis on a real phone yet.
+
+![Four screens of the Android app, in order: a new session, what it says about the video, the contact point, and the numbers at trophy](docs/pictures/android-app.jpg)
+
 ## Layout
 
 ```
@@ -108,6 +113,8 @@ cd android
 ```
 
 ## Installing it, and its updates
+
+The APK is untested on a real phone for now.
 
 Every change to `android/` on `main` publishes a Nightly, a pre-release on
 GitHub. The `Promote release` workflow makes a Nightly the stable release. This

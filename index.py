@@ -731,7 +731,9 @@ def page(everything: list[dict]) -> str:
     for key, title, fname in DOCS:
         src = ROOT / fname
         if src.exists():
-            panels.append((key, title, mdlite.render(src.read_text())))
+            # The page is one folder down, in output/.
+            md = src.read_text().replace("](docs/", "](../docs/")
+            panels.append((key, title, mdlite.render(md)))
 
     nav = "".join(
         f"<button data-p='{k}'{' class=on' if i == 0 else ''}>"
