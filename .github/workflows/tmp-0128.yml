@@ -1,7 +1,6 @@
 name: tmp everyday
 on:
-  push:
-    branches: [claude/newer-android-service]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

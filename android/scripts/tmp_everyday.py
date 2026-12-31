@@ -68,6 +68,18 @@ if what == "update":
     openapp(); time.sleep(4); say("after the update:", progress()[:6], queue())
     until("all three videos analysed after the update", 1500, lambda: len(sessions()) == 3)
     say(sessions())
+elif what == "diag":
+    install("new.apk", "-g")
+    adb("push", f"{d}/silent.mp4", "/data/local/tmp/clip.mp4")
+    sh(f"cp /data/local/tmp/clip.mp4 {HOME}/cache/clip.mp4 && chown $(stat -c %u:%g {HOME}) {HOME}/cache/clip.mp4")
+    say(sh("ps -A -o PID,NAME | grep -iE 'media|codec|c2'"))
+    adb("logcat", "-c")
+    sh(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM file://{HOME}/cache/clip.mp4")
+    start(); time.sleep(40)
+    say(progress()[:4], sessions())
+    t = adb("logcat", "-d", "-v", "brief", ok=False)
+    print("\n".join([l for l in t.split("\n") if re.search(r"codec|C2|goldfish|media|AnalyseS|Analysis|Tombstone|DEBUG|FATAL|avc:", l, re.I)][:260]))
+    raise SystemExit(0)
 elif what == "videos":
     want = [("silent.mp4", "From the side", 1, pick), ("rear.mp4", "From behind", 1, share), ("rotated.mp4", "From the side", 1, pick),
             ("hevc60.mp4", "From the side", 3, share), ("session.mp4", "From the side", 3, pick)]
