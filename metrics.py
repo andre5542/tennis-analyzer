@@ -143,7 +143,7 @@ def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
     if "racket_drop" in ev.frames:
         h = (xy[:, TS, 1] - xy[:, TW, 1]) / torso
         lo = max(0, idx("contact") - int(1.3 * tr.fps))
-        hi = idx("racket_drop")
+        hi = ev.fold - tr.start_frame
         # `_smooth` returns all-NaN for a landmark seen fewer than 9
         # times in the window, and np.nanargmax raises on an all-NaN
         # slice rather than returning NaN -- so this is a crash, not a
@@ -158,8 +158,8 @@ def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
                 m["trophy_toss_arm"].append(float(a))
 
     if "racket_drop" in ev.frames:
-        d_sh, d_el, d_wr = (at("racket_drop", S), at("racket_drop", E),
-                            at("racket_drop", W))
+        i = ev.fold - tr.start_frame
+        d_sh, d_el, d_wr = xy[i, S], xy[i, E], xy[i, W]
         if np.all(np.isfinite([d_sh, d_el, d_wr])):
             m["drop_elbow_ang"].append(_angle(d_sh, d_el, d_wr))
 
@@ -303,7 +303,7 @@ def main() -> int:
         if "racket_drop" in ev.frames:
             racket_frame = racket.refine_drop(ev, rk)
             if racket_frame is not None:
-                ev.frames["racket_drop"] = racket_frame
+                ev.drop_seen(racket_frame)
 
         serve_values(tr, ev, rh, rk, racket_frame, px_per_m, m)
         torsos.append(float(np.nanmedian(tr.torso_length())))

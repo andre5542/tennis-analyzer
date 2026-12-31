@@ -434,27 +434,41 @@ def timing(samples: list[Sample], pictures: bool) -> int:
 
     print(f"  {'serve':28} {'delay':>6}  {'as 2/30 s':>9} {'usual':>6} {'by the ball':>11}")
     bad = 0
+    together: dict[float, list] = {x: [] for x in DELAYS_S}
     for s in samples:
         path = target_path(s, raw=s.angle is None)
         info = videoio.probe(path)
         model = pose.model_for(s.angle or "side")
         for n, after in enumerate(s.struck_after, start=1):
             struck = after + 0.5
+            if not after:                       # TEMPORARY: where does pose say?
+                from tennis import segment
+                whole = pose.analyse_clip(info, model)
+                found = segment.serves_from_pose(whole.xy, info.fps, info.height, True)
+                print(f"  {s.id}: by the pose {[c.frame for c in found]}")
+                after = found[0].frame
+                struck = after + 0.5
             w0 = max(0, after - int(2.5 * info.fps))
             tr = pose.analyse_windows(
                 info, [(n, w0, min(info.n_frames - w0, int(3.5 * info.fps)))], model)[0]
             for delay in DELAYS_S:
                 heard = struck / info.fps + delay
                 with tempfile.TemporaryDirectory() as tmp:
-                    d = clock.measure(info, [tr], {n: heard}, True, Path(tmp))
+                    ends = clock.toss_ends(info, [tr], {n: heard}, True, Path(tmp))
+                d = clock.agree(ends, info.fps)
+                together[delay] += ends
                 off = [round((heard - x) * info.fps) - struck
                        for x in (2 / 30, clock.DEFAULT_S, d.seconds)]
                 print(f"  {s.id + ' #' + str(n):28} {delay:+6.3f}  {off[0]:+9.1f} {off[1]:+6.1f} "
                       + (f"{off[2]:+11.1f}" if d.serves else f"{'-':>11}")
-                      + f"   {d.of} followed")
+                      + (f"   last on its curve {ends[0][1] - after:+d}" if ends else ""))
                 bad += bool(d.serves) and abs(off[2]) > 1
             if pictures:
                 _moments(info, tr, after, f"{s.id}-{n}")
+    # As one video of them all, which is how the code meets them.
+    for delay, ends in together.items():
+        d = clock.agree(ends, info.fps)
+        print(f"  together {delay:+.3f}: {d.seconds:+.3f} by {d.serves} of {d.of}")
     return 1 if bad else 0
 
 

@@ -122,7 +122,8 @@ def main() -> int:
             verdict.append(
                 f"audio declared {info.audio_start*1000:.0f} ms late, so every "
                 f"checkpoint will sit about {info.audio_lag_frames:.0f} frames "
-                "past where it belongs until offset.txt is set by hand")
+                "past where it belongs, unless the ball can be followed up to "
+                "the strike or offset.txt is set by hand")
         if slow > 1.5 and audio:
             verdict.append(
                 f"slowed {slow:g}x and still has audio, so check sync. If the "

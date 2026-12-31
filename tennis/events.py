@@ -2,14 +2,16 @@
 
 Checkpoint definitions, and why each is defined the way it is:
 
-  racket drop Minimum elbow angle (maximum flexion) before contact -- but only
-  as the fallback. On side footage `racket.refine_drop` replaces this frame
-  with the one the racket tip is actually lowest at, and `pass2.py` /
-  `metrics.py` / `reference.py` all apply that correction before reading
-  anything off the frame. The elbow is what is left when the racket was not
-  tracked well enough (rear footage, 30 fps, a short track), which is why the
-  definition still lives here. Found first, since trophy is defined relative
-  to it.
+  racket drop The forearm lying lowest, `DROP_RANGE_S` before contact: the
+              wrist furthest down against the elbow, which is when the racket
+              hangs behind the back. On side footage `racket.refine_drop`
+              replaces it with the frame the racket's own tip is lowest at,
+              when it saw enough of the racket to say.
+
+              It used to be the deepest elbow fold. That is a number worth
+              having and is still measured (`ServeEvents.fold`), but it is
+              not this moment: on public footage it comes 0.16 to 0.28 s
+              before contact, with the racket still up at the trophy.
 
   trophy      Anchored to the TOSSING arm: the most-folded elbow among frames
               where the toss arm is still at >=70% of its own peak extension.
@@ -117,6 +119,14 @@ def gate_unit() -> float:
     """What a gate written in legacy torsos is worth in the torso now in use."""
     return LEGACY_TORSO_RATIO if P.TRUE_TORSO else 1.0
 
+# Seconds before contact in which the racket can hang at its lowest. On ten
+# public serves, seen from five places, the forearm lay lowest 0.10 to 0.14 s
+# before the strike, and the pictures show the racket hanging at 0.12 to 0.16.
+DROP_RANGE_S = (0.22, 0.08)
+# Taken when the forearm shows no lowest point in there: a player whose forearm
+# never lies back, or one too small in the picture.
+DROP_S = 0.14
+
 # Seconds after contact to search for the follow-through. The window has to
 # close early: searching out to 0.7 s lets the arm hanging at rest after full
 # recovery win, since a relaxed arm sits lower than the racket does
@@ -133,12 +143,20 @@ class ServeEvents:
     frames: dict[str, int] = field(default_factory=dict)
     peak_speed: float = 0.0
     rejected: str = ""
+    fps: float = 0.0
     # True when the racket never dropped behind the back but the action was
     # overhead anyway. The serve is kept and `racket_drop` still holds the
     # deepest flexion reached, so the metric reports what happened rather than
     # nothing at all.
     shallow_drop: bool = False
     drop_angle: float = float("nan")
+    # The frame the elbow's fold is read at: its deepest one, which comes on
+    # the way to the drop, or the drop itself once the racket has shown it.
+    fold: int | None = None
+
+    def drop_seen(self, frame: int) -> None:
+        """The racket's own lowest frame, from `racket.refine_drop`."""
+        self.frames["racket_drop"] = self.fold = frame
 
     def ordered(self) -> list[tuple[str, int]]:
         return [(k, self.frames[k]) for k in CHECKPOINTS if k in self.frames]
@@ -248,7 +266,7 @@ def detect(track: PoseTrack, audio_frame: int, right_handed: bool = True,
     offset = (audio_offset if audio_offset is not None
               else int(round(audio_offset_s * fps)))
     ev = ServeEvents(serve_index=track.serve_index,
-                     contact=audio_frame - offset)
+                     contact=audio_frame - offset, fps=fps)
 
     if track.detection_rate < 0.7:
         ev.rejected = "sparse-pose"
@@ -291,7 +309,7 @@ def detect(track: PoseTrack, audio_frame: int, right_handed: bool = True,
 
     ev.frames["contact"] = ev.contact
 
-    # --- racket drop: deepest elbow flexion before contact ---
+    # --- the deepest elbow fold before contact ---
     # Found first, because trophy is defined relative to it.
     sh = _smooth(track.xy[:, hit_s])
     el = _smooth(track.xy[:, hit_e])
@@ -329,7 +347,7 @@ def detect(track: PoseTrack, audio_frame: int, right_handed: bool = True,
             ev.rejected = f"not-overhead({deepest:.0f}deg)"
             return ev
         ev.shallow_drop = deepest > MAX_DROP_ANGLE
-        ev.frames["racket_drop"] = start + drop_i
+        ev.fold = start + drop_i
 
     # --- trophy: where the elbow STARTS to fold, before the drop ---
     # Not an extremum. Across the whole trophy phase the elbow angle falls
@@ -385,6 +403,11 @@ def detect(track: PoseTrack, audio_frame: int, right_handed: bool = True,
                                  else np.nanargmin(tail))
         ev.frames["trophy"] = start + trophy_i
 
+    if ev.fold is not None:
+        i = _lowest_forearm(wrist[:, 1] - el[:, 1], contact_i, fps,
+                            ev.frames.get("trophy", start) - start + 1)
+        ev.frames["racket_drop"] = start + i
+
     # --- follow-through: hitting wrist at its lowest, inside the window ---
     # See FOLLOW_THROUGH_WINDOW for why it closes as early as it does.
     lag_lo, lag_hi = FOLLOW_THROUGH_WINDOW
@@ -395,6 +418,22 @@ def detect(track: PoseTrack, audio_frame: int, right_handed: bool = True,
         ev.frames["follow_through"] = start + f_lo + int(np.nanargmax(seg))
 
     return ev
+
+
+def _lowest_forearm(below: np.ndarray, contact_i: int, fps: float,
+                    after: int) -> int:
+    """Where the racket hangs lowest, by the forearm. `below` is how far the
+    wrist is under the elbow; `after` the first frame past the trophy."""
+    lo = max(after, contact_i - int(round(DROP_RANGE_S[0] * fps)))
+    hi = contact_i - int(round(DROP_RANGE_S[1] * fps))
+    usual = max(after, contact_i - int(round(DROP_S * fps)))
+    seg = below[lo:hi + 1]
+    if hi <= lo or np.isnan(seg).any():
+        return usual
+    i = int(np.argmax(seg))
+    # At either end it is not a lowest point, just the first or the last
+    # picture looked at.
+    return lo + i if 0 < i < len(seg) - 1 else usual
 
 
 def window_frames(frame: int, fps: float, n_frames: int,

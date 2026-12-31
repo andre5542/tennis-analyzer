@@ -131,7 +131,7 @@ def main() -> int:
         if med > 0:
             dist = med / info.fps * 343.0
             print(f"     Consistent with ~{dist:.0f} m of sound travel "
-                  f"plus AAC priming (~48 ms / 1.4 frames).")
+                  f"and the wrist's own peak, which lands late.")
     return 0
 
 

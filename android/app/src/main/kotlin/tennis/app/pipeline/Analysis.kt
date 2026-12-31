@@ -19,6 +19,7 @@ import tennis.engine.capture.Stance
 import tennis.engine.crop.Crop
 import tennis.engine.crop.CropBox
 import tennis.engine.events.Events
+import tennis.engine.events.Timing
 import tennis.engine.metrics.Metrics
 import tennis.engine.pose.Landmark
 import tennis.engine.pose.PoseTrack
@@ -31,6 +32,7 @@ import tennis.engine.session.SavedWork
 import tennis.engine.session.ServesCsv
 import tennis.engine.session.TossCsv
 import tennis.engine.toss.Toss
+import tennis.engine.video.Footage
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -109,12 +111,10 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
 
         PosePass(clip, work) { PoseRunner(context, PoseRunner.modelFor(setup.angle)) }.use { pose ->
             val candidates: List<ServeCandidate>
-            val offset: Int?
             if (clip.hasAudio) {
                 progress(Stage.LISTEN, 0f)
                 val heard = try { ClipAudio.listen(clip, cancelled) } catch (e: InterruptedException) { throw Cancelled() }
                 candidates = Candidates.fromAudio(heard.transients, fps).filter { it.frame in 0 until clip.frameCount }
-                offset = null
             } else {
                 var done = 0
                 val track = pose.wholeClip {
@@ -122,7 +122,6 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
                     progress(Stage.LISTEN, ++done / (2f * clip.frameCount))
                 }
                 candidates = Candidates.fromPose(track, clip.height, rh)
-                offset = 0          // contact came from the pose itself; no sound had to travel
             }
             check()
             if (candidates.isEmpty()) throw nothing(
@@ -135,13 +134,25 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
             val rejected = ArrayList<Pair<Double, String>>()
             val readings = ArrayList<List<Map<String, Double>>>()
             var third = 0
-            candidates.forEachIndexed { i, c -> pose.piece("serve-%03d".format(Locale.ROOT, c.index)) {
+            val first = candidates.mapIndexed { i, c -> pose.piece("serve-%03d".format(Locale.ROOT, c.index)) {
                 var tick = 0
-                val track = pose.window(c.index, max(0, c.frame - before), total) {
+                pose.window(c.index, max(0, c.frame - before), total) {
                     check()
-                    progress(Stage.WATCH, (i + min(1f, ++tick / (2f * total))) / candidates.size)
+                    progress(Stage.WATCH, FIRST * (i + min(1f, ++tick / (2f * total))) / candidates.size)
                 }
-                val ev = track?.let { Events.detect(it, c.frame, rightHanded = rh, audioOffset = offset) }
+            } }
+            // Which picture is contact. A silent clip's candidates are contact itself: no sound had to travel.
+            val delay = if (clip.hasAudio) delay(clip, candidates.zip(first), footage, rh, check) else null
+            val contact = candidates.associateWith { c ->
+                if (delay == null) c.frame else Math.rint(clip.index.placeAt(c.time - delay.seconds)).toInt()
+            }
+            if (delay != null) Log.i("Analysis", "$title: the sound comes %.0f ms after the strike, by the ball on ${delay.serves} of ${delay.of} tosses".format(delay.seconds * 1000))
+            candidates.forEachIndexed { i, c -> pose.piece("again-%03d".format(Locale.ROOT, c.index)) {
+                check()
+                progress(Stage.WATCH, FIRST + (1 - FIRST) * i / candidates.size)
+                val track = first[i]
+                val at = contact.getValue(c)
+                val ev = track?.let { Events.detect(it, at, rightHanded = rh, audioOffset = 0) }
                 if (track == null || ev == null) rejected.add(c.time to "no-frames")
                 else if (ev.rejected.isNotEmpty()) rejected.add(c.time to ev.rejected)
                 else {
@@ -152,9 +163,9 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
                         if (k > 0 && !Readings.disagree(values.first(), values.last())) break
                         third += k
                         val (from, count) = Readings.window(ev.contact, fps, k)
-                        val part = pose.window(c.index, from, count, again = true, tick = check) ?: break
+                        val part = pose.window(c.index, from, count, again = track, tick = check) ?: break
                         val other = Readings.splice(track, part)
-                        val e = Events.detect(other, c.frame, rightHanded = rh, audioOffset = offset)
+                        val e = Events.detect(other, at, rightHanded = rh, audioOffset = 0)
                         val v = Metrics.serve(other, e, rh)
                         if (v.isNotEmpty()) { whole.add(other to e); values.add(v) }
                     }
@@ -203,7 +214,7 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
                 id, title, recordedAt, setup, fps, clip.width, clip.height, clip.frameCount, ALGO_VERSION,
                 if (clip.hasAudio) "sound" else "pose", serves, rejected,
                 rows.map { MetricRow(it.id, it.name, it.unit, it.median, it.iqr, it.min, it.max, it.n, it.reading) },
-                about + Words.toss(kept.size, tosses, metres),
+                about + listOfNotNull(delay?.takeIf { footage.slowed < 1.2 }?.let(Words::timing)) + Words.toss(kept.size, tosses, metres),
                 Stance.typical(kept.mapNotNull { (_, track, _) -> Stance.of(track, clip.width, clip.height) }),
                 margins = margins,
                 roughMetres = tosses.byHeight,
@@ -214,6 +225,25 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
             progress(Stage.PICTURES, 1f)
             return session
         }
+    }
+
+    /** How long after the strike its sound is in this video, by the ball: see [Timing]. */
+    private fun delay(clip: Clip, read: List<Pair<ServeCandidate, PoseTrack?>>, footage: Footage, rh: Boolean, check: () -> Unit): Timing.Delay {
+        // Slow motion bends the ball's fall, and it is not the sound's own speed either.
+        if (footage.slowed >= 1.2) return Timing.Delay(Timing.DEFAULT_S)
+        work?.ends("timing")?.let { return Timing.agree(it, clip.fps) }
+        // Whatever looks like a serve a little before its sound. A bounced ball does not.
+        val serves = read.filter { (c, track) ->
+            track != null && Events.detect(track, c.frame, rightHanded = rh).rejected.let { it.isEmpty() || it.startsWith("contact-not-visible") }
+        }
+        val ends = Timing.spread(serves.size).mapNotNull { i ->
+            check()
+            val (c, track) = serves[i]
+            val heard = clip.index.placeAt(c.time)
+            TossPass.struck(clip, track!!, heard, rh, check)?.let { heard to it.frame }
+        }
+        work?.saveEnds("timing", ends)
+        return Timing.agree(ends, clip.fps)
     }
 
     /** One serve's pictures: a strip from the wind-up to the follow-through, cropped to the player. */
@@ -259,13 +289,16 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
     companion object {
         /** Bump when a change moves numbers, so history never compares across it (invariant 8). */
         // 2: the pose crop holds the hand at contact (MotionRoi.PAD). 3: the moving ball is no longer
-        // seen half a picture late (BallPixels.moved). 4: a larger pose model from behind.
-        const val ALGO_VERSION = 4
+        // seen half a picture late (BallPixels.moved). 4: a larger pose model from behind. 5: contact
+        // is timed by the ball, not by a fixed delay (Timing), and the racket drop hangs on it.
+        const val ALGO_VERSION = 5
 
         const val BEFORE_S = 2.5
         // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything
         // measured here closes by 0.5 s after (Metrics' knee bend), and pose is the slow part.
         const val AFTER_S = 1.0
+        /** Of the watching, the share that goes into the first reading of each serve. */
+        private const val FIRST = 0.7f
         const val STRIP_PAD_S = 0.3
         const val STRIP_H = 720
 

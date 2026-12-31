@@ -58,6 +58,14 @@ class SavedWork(val dir: File, private val key: String, private val wrote: () ->
         }
     }
 
+    /** What `Timing.agree` votes on: when each strike was heard, and the last picture with the ball. */
+    fun ends(name: String): List<Pair<Double, Int>>? = read(name) { d -> List(d.count(MAX_TRACKS)) { d.readDouble() to d.readInt() } }
+
+    fun saveEnds(name: String, ends: List<Pair<Double, Int>>) = write(name) { d ->
+        d.writeInt(ends.size)
+        for ((heard, last) in ends) { d.writeDouble(heard); d.writeInt(last) }
+    }
+
     fun forget() { dir.deleteRecursively() }
 
     private fun track(d: DataInputStream): PoseTrack {

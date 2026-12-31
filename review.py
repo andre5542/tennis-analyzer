@@ -107,7 +107,7 @@ def _collect(rows, tracks, rh: bool, clock,
         if "racket_drop" in ev.frames:
             new_frame = racket.refine_drop(ev, racket_tracks.get(tr.serve_index))
             if new_frame is not None:
-                ev.frames["racket_drop"] = new_frame
+                ev.drop_seen(new_frame)
 
         xy = tr.xy.copy()
         for j in {S, E, W, *pose.SKELETON_JOINTS}:
@@ -121,7 +121,9 @@ def _collect(rows, tracks, rh: bool, clock,
         ts, te = g("trophy", S), g("trophy", E)
         if np.all(np.isfinite([ts, te])):
             vals["trophy_elbow"] = (ts[1] - te[1]) / torso
-        ds, de, dw = g("racket_drop", S), g("racket_drop", E), g("racket_drop", W)
+        i = -1 if ev.fold is None else ev.fold - tr.start_frame
+        ds, de, dw = (xy[i, j] if 0 <= i < tr.n_frames
+                      else np.full(2, np.nan) for j in (S, E, W))
         if np.all(np.isfinite([ds, de, dw])):
             vals["drop_angle"] = _angle(ds, de, dw)
         cs, ce, cw = g("contact", S), g("contact", E), g("contact", W)

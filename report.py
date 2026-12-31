@@ -374,7 +374,7 @@ def build(info, args) -> Path:
         if "racket_drop" in ev.frames:
             racket_frame = racket.refine_drop(ev, rk)
             if racket_frame is not None:
-                ev.frames["racket_drop"] = racket_frame
+                ev.drop_seen(racket_frame)
 
         torso = float(np.nanmedian(tr.torso_length()))
         if np.isfinite(torso):
@@ -392,8 +392,11 @@ def build(info, args) -> Path:
             return xy[i, j] if 0 <= i < tr.n_frames else np.full(2, np.nan)
 
         t_sh, t_el = at("trophy", S), at("trophy", E)
-        d_sh, d_el, d_wr = (at("racket_drop", S), at("racket_drop", E),
-                            at("racket_drop", W))
+        # Where the elbow's fold is read, which without the racket's own frame
+        # is a little before the drop: see `events.ServeEvents.fold`.
+        i = -1 if ev.fold is None else ev.fold - tr.start_frame
+        d_sh, d_el, d_wr = (xy[i, j] if 0 <= i < tr.n_frames
+                            else np.full(2, np.nan) for j in (S, E, W))
         c_sh, c_el, c_wr = at("contact", S), at("contact", E), at("contact", W)
 
         # Position-based drop depth and racket-head speed, from the same

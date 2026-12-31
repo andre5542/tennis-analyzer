@@ -48,6 +48,14 @@ class SavedWorkTest {
     }
 
     @Test
+    fun `where the tosses ended comes back as it was`() {
+        val had = listOf(812.375 to 811, 1650.1 to 1649)
+        assertTrue(work.saveEnds("timing", had))
+        assertEquals(had, work.ends("timing"))
+        assertNull(work.ends("serve-001"))
+    }
+
+    @Test
     fun `a toss comes back with every detector in its place`() {
         val seen = Toss.Seen(4, 812, 151.25, 933.5, linkedMapOf(
             "motion" to Toss.Track(intArrayOf(1, 2), doubleArrayOf(3.5, Double.NaN), doubleArrayOf(5.0, 6.0)),

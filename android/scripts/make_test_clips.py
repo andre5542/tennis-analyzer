@@ -8,8 +8,9 @@ path or give a median. This makes:
 
 - side_session.mp4: the clip three times over, with synthetic court sound laid
   on it: two bounces, a strike when the ball is hit, a landing. The strike is
-  2/30 s after contact, which is the delay `events.DEFAULT_AUDIO_OFFSET_S`
-  takes back out, so contact should come out where the silent clip has it.
+  heard `LATE_S` after it, as when a microphone starts late, and falls at another
+  part of a picture each time. Nothing says so but the ball (`tennis/timing.py`),
+  and contact should come out where the silent clip has it.
 - The real one leaves the top of the picture, as on both public samples, so
   sky is added above and a ball drawn in it that falls as a real one does,
   from a different height each serve: 0.45, 0.60 and 0.75 m above contact.
@@ -37,6 +38,8 @@ from tennis import pose, videoio  # noqa: E402
 
 CONTACT_FRAME = 238      # on the sample, by eye: the ball is on the strings
 COPIES = 3
+STRUCK = (0.1, 0.4, 0.7)  # of a picture after it, in each copy
+LATE_S = 0.15
 APEX_M = (0.45, 0.60, 0.75)
 TORSO_M = 0.55           # shoulder to hip, an adult
 MODEL = ROOT / "models" / "pose_landmarker_full.task"
@@ -86,7 +89,7 @@ def add_tosses(info, src: Path, png: Path) -> tuple[int, str]:
         begin = contact - min(1.15, up + (2 * (apex + 1.0) / 9.81) ** 0.5)
         end = "v" if k == COPIES - 1 else f"v{k + 1}"
         chain.append(f"[v{k}][b{k}]overlay=x='{x}':y='{y}':format=yuv444:shortest=1:"
-                     f"enable='between(t,{begin:.4f},{contact + 0.5 / info.fps:.4f})'[{end}]")
+                     f"enable='between(t,{begin:.4f},{contact + STRUCK[k] / info.fps:.4f})'[{end}]")
     return pad, ";".join(chain)
 
 
@@ -97,7 +100,7 @@ def main() -> int:
     one = info.n_frames / info.fps
     impacts = []
     for k in range(COPIES):
-        t = k * one + CONTACT_FRAME / info.fps + 2 / 30
+        t = k * one + (CONTACT_FRAME + STRUCK[k]) / info.fps + LATE_S
         impacts += [(t - 3.1, 0.20, 700.0, 0.020), (t - 2.6, 0.22, 650.0, 0.020),
                     (t, 0.60, 4200.0, 0.006), (t + 0.8, 0.08, 500.0, 0.030)]
     pad, tosses = add_tosses(info, src, out / "ball.png")

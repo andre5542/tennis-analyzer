@@ -247,6 +247,10 @@ def fill_gaps(track: RacketTrack, max_gap: int) -> RacketTrack:
 # wherever those 1-2 points happened to be.
 MIN_RAW_FOR_DROP = 3
 
+# How long before contact the tip may be at its lowest. A little more than
+# `events.DROP_RANGE_S` leaves the forearm, so that its edge is not an answer.
+SEARCH_DROP_S = 0.26
+
 
 def refine_drop(ev, racket_track: RacketTrack | None,
                 max_gap: int = MAX_GAP_FRAMES) -> int | None:
@@ -261,6 +265,10 @@ def refine_drop(ev, racket_track: RacketTrack | None,
     exists to find -- the same mistake as the racket-drop gate that keyed on
     elbow flexion (see CLAUDE.md). Run-closure is a property of the
     tracking, which the player's technique does not touch.
+
+    Nor is when it happens, near enough: looked for only while the racket can
+    be down there at all. At 25 fps the detector lost it in just those frames,
+    edge-on and blurred, and the lowest it had seen was the trophy.
     """
     if racket_track is None:
         return None
@@ -269,12 +277,17 @@ def refine_drop(ev, racket_track: RacketTrack | None,
         return None
     filled = fill_gaps(racket_track, max_gap)
     pre = filled.frames < ev.contact
+    fps = getattr(ev, "fps", 0.0)
+    if fps:
+        pre &= filled.frames >= ev.contact - SEARCH_DROP_S * fps
     if not pre.any():
         return None
     f, y = filled.frames[pre], filled.y[pre]
     i = int(np.argmax(y))
     if i == len(f) - 1 or f[i + 1] - f[i] != 1:
         return None
+    if fps and i == 0:
+        return None                 # still coming down when first looked at
     return int(f[i])
 
 

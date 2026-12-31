@@ -32,8 +32,9 @@ GRAVITY = 9.81
 DEFAULT_S = 0.010
 
 # How far from the sound contact is looked for: `EARLIEST_S` before it to
-# `LATEST_S` after. Microphones start up to a sixth of a second late.
-EARLIEST_S, LATEST_S = 0.30, 0.12
+# `LATEST_S` after. One phone put its two tracks a sixth of a second apart, and
+# which way round cannot be told from the file.
+EARLIEST_S, LATEST_S = 0.40, 0.12
 # The fall alone is about half a second, and the rise is on the same curve.
 BEFORE_S = 1.1
 
@@ -43,7 +44,6 @@ TORSO_M = 0.40
 SCALE_RANGE = (0.6, 1.7)
 CURVES = 6                  # curvatures tried across that range
 
-BALL_M = 0.067
 TOL_M = 0.06                # off the curve, and still the ball on it
 MIN_TOL_PX = 3.0
 SEED_S = 0.08               # between the two sightings a curve is started from
@@ -237,9 +237,15 @@ MAX_SERVES = 12
 
 def measure(info, tracks: list, heard: dict[int, float], right_handed: bool,
             work: Path) -> Delay:
-    """`agree` over the video's own serves. `heard` is when each one's sound
-    came, in seconds of the video, by serve number; `tracks` are their poses."""
-    from . import ball, pose
+    """`agree` over the video's own serves: see `toss_ends`."""
+    return agree(toss_ends(info, tracks, heard, right_handed, work), info.fps)
+
+
+def toss_ends(info, tracks: list, heard: dict[int, float], right_handed: bool,
+              work: Path) -> list[tuple[float, int]]:
+    """What `agree` takes. `heard` is when each serve's sound came, in seconds
+    of the video, by serve number; `tracks` are their poses."""
+    from . import ball, events, pose
 
     rows = [t for t in tracks if t.serve_index in heard and t.detection_rate >= 0.7]
     if len(rows) > MAX_SERVES:
@@ -261,10 +267,11 @@ def measure(info, tracks: list, heard: dict[int, float], right_handed: bool,
         shutil.rmtree(here, ignore_errors=True)
         end = toss_end([seen.get(f, np.zeros((0, 2))) for f in range(first, last)],
                        first, info.fps, tr.xy[k][:, wrist],
-                       float(np.nanmedian(tr.torso_length())), info.height)
+                       float(np.nanmedian(tr.torso_length())) * events.gate_unit(),
+                       info.height)
         if end:
             ends.append((at, end.frame))
-    return agree(ends, info.fps)
+    return ends
 
 
 FILE = "timing.json"
@@ -272,9 +279,14 @@ FILE = "timing.json"
 
 def write(out_dir: Path, delay: Delay, audio_start: float) -> None:
     """`lag_s` is what comes off a time in serves.csv: those count from the
-    first sound in the file, which is `audio_start` after the first picture."""
+    first sound in the file, which is `audio_start` after the first picture.
+
+    Only when the ball said so. A file that declares a late start is not to be
+    trusted on it (`videoio.AUDIO_START_MAX`): the one checked by hand wanted
+    contact earlier by about that much, not later.
+    """
     (Path(out_dir) / FILE).write_text(json.dumps({
-        "lag_s": round(delay.seconds - audio_start, 5),
+        "lag_s": round(delay.seconds - (audio_start if delay.serves else 0), 5),
         "sound_after_strike_s": round(delay.seconds, 5),
         "audio_start_s": round(audio_start, 5),
         "serves_that_agree": delay.serves, "serves_followed": delay.of}) + "\n")

@@ -61,7 +61,7 @@ class ScreensTest : ByTouch() {
         tap("Serve 1")
         waitFor("At contact")
         shoot("5-contact")
-        waitFor("Red marks the target")
+        waitFor("The arrow points to the target")
         tap("Trophy")
         waitFor("Elbow height at trophy")
         shoot("6-trophy")

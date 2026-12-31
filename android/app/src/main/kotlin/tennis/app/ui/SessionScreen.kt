@@ -352,7 +352,7 @@ fun ServeScreen(store: SessionStore, s: Session, number: Int, first: String, onS
             }
             target?.let {
                 Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
-                    Text("Red marks the target: ${it.text.replaceFirstChar(Char::lowercase)}.", Modifier.padding(12.dp))
+                    Text("The arrow points to the target: ${it.text.replaceFirstChar(Char::lowercase)}.", Modifier.padding(12.dp))
                 }
             }
             if (here != null) Values(s, v, here)

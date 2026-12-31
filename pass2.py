@@ -256,7 +256,7 @@ def main() -> int:
             new_frame = racket.refine_drop(ev, racket_tracks.get(ev.serve_index))
             if new_frame is not None:
                 deltas.append(new_frame - ev.frames["racket_drop"])
-                ev.frames["racket_drop"] = new_frame
+                ev.drop_seen(new_frame)
                 n_refined += 1
         print(f"  racket-based drop frame on {n_refined}/{len(accepted)} serves "
               f"(elbow fallback on {len(accepted) - n_refined})")

@@ -21,8 +21,8 @@ import kotlin.math.sqrt
 object Events {
     val CHECKPOINTS = listOf("trophy", "racket_drop", "contact", "follow_through")
 
-    /** Seconds, never frames: a physical delay. */
-    const val DEFAULT_AUDIO_OFFSET_S = 2 / 30.0
+    /** Seconds, never frames: a physical delay. [Timing] measures the real one on each video. */
+    const val DEFAULT_AUDIO_OFFSET_S = Timing.DEFAULT_S
 
     /**
      * This port measures the real one, so the two gates below that are denominated in torsos are
@@ -39,6 +39,12 @@ object Events {
     const val TOSS_STILL_UP = 0.70
     val FOLLOW_THROUGH_WINDOW = 0.15 to 0.45
 
+    /** Seconds before contact in which the racket can hang at its lowest. */
+    val DROP_RANGE_S = 0.22 to 0.08
+
+    /** Taken when the forearm shows no lowest point in there. */
+    const val DROP_S = 0.14
+
     class ServeEvents(
         val serveIndex: Int,
         val contact: Int,
@@ -47,6 +53,8 @@ object Events {
         var rejected: String = "",
         var shallowDrop: Boolean = false,
         var dropAngle: Double = Double.NaN,
+        /** The frame of the deepest elbow fold, a little before `racket_drop`. */
+        var fold: Int? = null,
     ) {
         fun ordered(): List<Pair<String, Int>> = CHECKPOINTS.mapNotNull { k -> frames[k]?.let { k to it } }
     }
@@ -193,7 +201,7 @@ object Events {
 
         ev.frames["contact"] = ev.contact
 
-        // --- racket drop: deepest elbow flexion before contact (the fallback; see events.py) ---
+        // --- the deepest elbow fold before contact ---
         val sh = smooth(track, hitS)
         val el = smooth(track, hitE)
         val angle = elbowAngle(sh, el, wrist)
@@ -216,7 +224,7 @@ object Events {
                 return ev
             }
             ev.shallowDrop = deepest > MAX_DROP_ANGLE
-            ev.frames["racket_drop"] = start + dropI
+            ev.fold = start + dropI
         }
 
         // --- trophy: where the elbow STARTS to fold, anchored to the tossing arm ---
@@ -252,6 +260,12 @@ object Events {
             ev.frames["trophy"] = start + trophyI
         }
 
+        ev.fold?.let {
+            val below = DoubleArray(wrist.size) { i -> wrist[i][1] - el[i][1] }
+            val after = (ev.frames["trophy"] ?: start) - start + 1
+            ev.frames["racket_drop"] = start + lowestForearm(below, contactI, fps, after)
+        }
+
         // --- follow-through: hitting wrist at its lowest, inside a window that closes early ---
         val (lagLo, lagHi) = FOLLOW_THROUGH_WINDOW
         val fLo = min(contactI + (lagLo * fps).toInt(), track.nFrames - 1)
@@ -261,6 +275,19 @@ object Events {
         if (ft >= 0) ev.frames["follow_through"] = start + ft
 
         return ev
+    }
+
+    /**
+     * Where the racket hangs lowest, by the forearm. [below] is how far the wrist is under the elbow;
+     * [after] the first frame past the trophy.
+     */
+    internal fun lowestForearm(below: DoubleArray, contactI: Int, fps: Double, after: Int): Int {
+        val lo = max(after, contactI - Math.rint(DROP_RANGE_S.first * fps).toInt())
+        val hi = contactI - Math.rint(DROP_RANGE_S.second * fps).toInt()
+        val usual = max(after, contactI - Math.rint(DROP_S * fps).toInt())
+        if (hi <= lo || (lo..hi).any { below[it].isNaN() }) return usual
+        // At either end it is not a lowest point, just the first or the last picture looked at.
+        return nanArgMax(below, lo, hi + 1).takeIf { it in lo + 1 until hi } ?: usual
     }
 
     /** Frames to extract around a checkpoint; scales with fps so the span is ~66 ms either side. */
