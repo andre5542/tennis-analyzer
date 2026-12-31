@@ -92,7 +92,7 @@ def _mixkit(vid: int, slug: str, title: str, **kw) -> Sample:
 SAMPLES: list[Sample] = [
     _pexels(4902137, "a-man-serving-a-tennis-ball-in-from-the-baseline", "x"),
     _pexels(4902164, "a-tennis-player-serving-ball-from-the-baseline", "x"),
-    _pexels(4902145, "a-tennis-layer-serving-the-ball-from-the-baseline", "x"),
+    _pexels(4902145, "a-tennis-layer-serving-the-ball-from-the-baseline", "x", angle="side"),
     _pexels(4902142, "a-tennis-player-practicing-in-a-clay-court", "x"),
     _pexels(4902138, "a-tennis-player-warming-up-for-practice", "x"),
     _pexels(31990906, "dynamic-tennis-practice-at-sunset", "x"),

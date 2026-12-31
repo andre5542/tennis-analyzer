@@ -5,25 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements.txt}
-      - run: sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2 && pip install -r requirements.txt
-      - run: |
-          mkdir -p models
-          B=https://storage.googleapis.com/mediapipe-models
-          curl -sfL -o models/pose_landmarker_full.task $B/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
-          curl -sfL -o models/pose_landmarker_heavy.task $B/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
-          curl -sfL -o models/efficientdet_lite0.tflite $B/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
-      - name: Look at the candidates
-        run: |
-          python samples.py fetch --candidates pexels-4902137 pexels-4902164 pexels-4902145 pexels-4902142 pexels-4902138 pexels-31990906 pexels-5730503 pexels-38592219 pexels-10340699 pexels-4902153 pexels-4902771 commons-0saque commons-saque || true
-          python samples.py probe data/samples-raw/*.mp4 || true
-          python scratch/log.py 1800 60 output/samples/*.jpg
   analyse:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -38,11 +19,58 @@ jobs:
           curl -sfL -o models/pose_landmarker_full.task $B/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
           curl -sfL -o models/pose_landmarker_heavy.task $B/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
           curl -sfL -o models/efficientdet_lite0.tflite $B/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
-      - name: Analyse the known clips
+      - name: Analyse
         run: |
-          python samples.py fetch pexels-4902139 pexels-4902161
-          for c in data/*_sample-*.mp4; do python analyse.py "$c"; done
-          python index.py
-          for f in output/*/metrics.csv output/*/toss.csv output/*/ballspeed.csv output/*/serves.csv; do echo "## $f"; cat $f; done
-          find output -type f | head -150
-          python scratch/log.py 1600 65 output/*_sample*/sheets/*.jpg
+          python samples.py fetch pexels-4902139 pexels-4902161 pexels-4902145
+          for c in data/*_sample-*.mp4; do python analyse.py "$c" & done; wait
+          for d in output/*_sample*; do python report.py data/$(basename $d).mp4 --frames --lead 2.0; done
+          python index.py; python progress.py || true
+          for f in output/*/{serve_metrics,metrics,toss,ballspeed,checkpoints}.csv; do echo "## $f"; cat $f || true; done
+          find output -name "*.jpg" -path "*4902145*" | grep -v strip | head -60
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames data/side_sample-pexels-4902145.mp4
+      - name: Page
+        run: |
+          pip install playwright
+          python scratch/page.py
+      - name: Out
+        if: always()
+        run: |
+          python scratch/log.py 1280 72 output/web/*.png
+          python scratch/log.py 1600 75 output/side_sample-pexels-4902145/sheets/*.jpg output/rear*/sheets/*.jpg
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/share/boost || true
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements.txt}
+      - run: |
+          sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2 && pip install -r requirements.txt
+          B=https://storage.googleapis.com/mediapipe-models/pose_landmarker
+          mkdir -p android/app/src/main/assets android/app/src/androidTest/assets out
+          for m in full heavy; do curl -sfL -o android/app/src/main/assets/pose_landmarker_$m.task $B/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
+          python samples.py fetch pexels-4902139 pexels-4902145
+          cp data/side_sample-pexels-4902139.mp4 android/app/src/androidTest/assets/wide.mp4
+          cp data/side_sample-pexels-4902145.mp4 android/app/src/androidTest/assets/upright.mp4
+      - run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        working-directory: android
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 3000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash scratch/emu.sh
+      - if: always()
+        run: python scratch/log.py 540 85 out/screens/*.jpg
