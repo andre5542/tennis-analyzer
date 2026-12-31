@@ -80,6 +80,25 @@ elif what == "diag":
     t = adb("logcat", "-d", "-v", "brief", ok=False)
     print("\n".join([l for l in t.split("\n") if re.search(r"^./[^(]*(codec|c2|goldfish|c2-service|MediaCodec|AnalyseS|DEBUG|BufferPool|mapper|allocator|gralloc|crash)", l, re.I) or "goldfish" in l][:400]))
     raise SystemExit(0)
+elif what == "notice":
+    gallery("silent.mp4")
+    def raw(): return [l.strip()[:200] for l in sh("dumpsys notification --noredact").split("\n") if APP in l][:14]
+    def act(): return [l.strip()[:150] for l in sh("dumpsys activity activities").split("\n") if APP in l and ("state=" in l or "Hist" in l or "Resumed" in l)][:4] + re.findall(r"state=\w+", sh(f"dumpsys activity a {APP}"))[:3]
+    bad = 0
+    for how in ("home", "home+sleep", "refused, then granted"):
+        adb("uninstall", APP, ok=False); install("new.apk", *([] if how.startswith("refused") else ["-g"]))
+        pick("silent.mp4"); start()
+        if how.startswith("refused"):
+            tap("Don"); sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS"); say("granted:", sh(f"dumpsys package {APP} | grep POST_NOTIF").split("\n")[-2:])
+        sh("input keyevent KEYCODE_HOME"); time.sleep(3)
+        if "sleep" in how: sh("input keyevent KEYCODE_SLEEP")
+        say(how, act())
+        until("analysed", 400, lambda: sessions()); 
+        for k in range(3): time.sleep(2); say(how, k, "notes", notes())
+        print(raw(), act()); bad += "Your serves are ready" not in str(notes())
+        print(log()[-1500:])
+        sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(2)
+    raise SystemExit(bad)
 elif what == "videos":
     want = [("silent.mp4", "From the side", 1, pick), ("rear.mp4", "From behind", 1, share), ("rotated.mp4", "From the side", 1, pick),
             ("hevc60.mp4", "From the side", 3, share), ("session.mp4", "From the side", 3, pick)]
