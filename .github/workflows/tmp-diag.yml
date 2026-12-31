@@ -1,0 +1,39 @@
+name: tmp diag
+on:
+  push:
+    branches: [claude/newer-android-service]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  d:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["35", "36", "37.2"]
+        what: [update]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: c, path: c, run-id: 52913622628, github-token: "${{ github.token }}" }
+      - run: |
+          curl -sfL -o c/old.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.28/tennis-0.1.28.apk
+          curl -sfL -o c/new.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.32/tennis-0.1.32.apk
+          sha256sum c/*.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 4000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 -u android/scripts/tmp_everyday.py ${{ matrix.what }} c
