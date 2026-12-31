@@ -54,7 +54,7 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite
 
       - name: Contact, on serves whose strike a person marked
-        run: python samples.py timing --pictures
+        run: python samples.py timing
 
       - name: Probe every candidate
         # On a push of samples.py too, since that is when the list changes.
