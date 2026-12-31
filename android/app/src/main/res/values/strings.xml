@@ -7,5 +7,7 @@
     <string name="failed_title">No result from this video</string>
     <string name="paused_title">Analysis paused</string>
     <string name="paused_text">The phone stopped it. Open the app and it goes on from there.</string>
+    <string name="refused_title">The analysis could not start</string>
+    <string name="refused_text">Android refused it (%1$s). This is a fault in the app. Your video is still in line for the next version.</string>
     <string name="filmed_here">Filmed with this app</string>
 </resources>

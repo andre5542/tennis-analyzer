@@ -1,5 +1,6 @@
 package tennis.app.pipeline
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -201,12 +202,19 @@ class AnalyseService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.channel_analysis), NotificationManager.IMPORTANCE_LOW))
         try {
-            ServiceCompat.startForeground(this, NOTE, note("Starting", 0f), type)
+            // Not ServiceCompat's: it drops the types it does not know, media processing among them
+            // (core 1.19.0), and Android 14 and later refuse a service that is left with none.
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, note("Starting", 0f), type)
+            else startForeground(NOTE, note("Starting", 0f))
         } catch (e: IllegalStateException) {
-            // The system may refuse this to an app that is not on screen, or that has had its day's worth.
             Log.w("AnalyseService", "not allowed to go on", e)
             if (!working) {
-                if (Jobs.left(this).isNotEmpty()) paused(manager)
+                if (Jobs.left(this).isNotEmpty()) {
+                    // The system may refuse this to an app that is not on screen, or that has had its
+                    // day's worth, and opening the app helps. Any other refusal comes back each time.
+                    if (Build.VERSION.SDK_INT < 31 || e is ForegroundServiceStartNotAllowedException) paused(manager)
+                    else say(manager, getString(R.string.refused_title), getString(R.string.refused_text, e.javaClass.simpleName))
+                }
                 Jobs.putOff()
                 stopSelf()
             }
@@ -353,7 +361,7 @@ class AnalyseService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(READY, getString(R.string.channel_ready), NotificationManager.IMPORTANCE_DEFAULT))
         manager.notify(NOTE_READY, Notification.Builder(this, READY).setSmallIcon(R.drawable.ic_ball)
-            .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(openApp()).build())
+            .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openApp()).build())
     }
 
     private fun openApp() =

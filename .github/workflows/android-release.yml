@@ -83,6 +83,10 @@ jobs:
     # otherwise between two tags unless signing changed, so it is not paid for each time.
     needs: build
     if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]          # before and after the foreground service changed kind
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -113,7 +117,7 @@ jobs:
       - name: One version over another
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           ram-size: 4096M
