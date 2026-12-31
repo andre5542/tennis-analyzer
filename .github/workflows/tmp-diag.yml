@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ["35", "36", "37.2"]
-        what: [update]
+        what: [next]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -19,8 +19,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: c, path: c, run-id: 52913622628, github-token: "${{ github.token }}" }
       - run: |
-          curl -sfL -o c/old.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.28/tennis-0.1.28.apk
-          curl -sfL -o c/new.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.32/tennis-0.1.32.apk
+          curl -sfL -o c/old.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.32/tennis-0.1.32.apk
+          curl -sfL -o c/new.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.34/tennis-0.1.34.apk
           sha256sum c/*.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

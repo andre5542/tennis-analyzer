@@ -68,6 +68,18 @@ if what == "update":
     openapp(); time.sleep(4); say("after the update:", progress()[:6], queue())
     until("all three videos analysed after the update", 1500, lambda: len(sessions()) == 3)
     say(sessions())
+elif what == "next":
+    gallery("silent.mp4", "session.mp4"); install("old.apk", "-g"); old = version()
+    pick("silent.mp4"); start(); until("one session made by the old version", 600, lambda: len(sessions()) == 1)
+    kept = sessions(); install("new.apk", "-r"); assert version() > old
+    assert sessions() == kept, sessions(); openapp(); time.sleep(4); say("kept:", sessions(), progress()[:5])
+    pick("session.mp4"); start(); sh("input keyevent KEYCODE_HOME"); time.sleep(3); sh("input keyevent KEYCODE_SLEEP")
+    until("a second one, screen off", 900, lambda: len(sessions()) == 2)
+    time.sleep(8); say("notes", notes())
+    if "Your serves are ready" not in str(notes()): fail("no notice")
+    sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(2); openapp(); time.sleep(6)
+    say("opened:", progress()[:4], "notes", notes(), sessions())
+    if "Your serves are ready" in str(notes()): fail("the notice is still there")
 elif what == "diag":
     install("new.apk", "-g")
     adb("push", f"{d}/silent.mp4", "/data/local/tmp/clip.mp4")
