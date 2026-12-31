@@ -36,7 +36,13 @@ def gallery(*names):
     sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
 def media_id(n): return re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/video/media --projection _id:_display_name --where \"_display_name='{n}'\"")).group(1)
 def pick(n):
-    openapp(); tap("Analyse a video"); time.sleep(2); tap(n); find("Where was the camera?")
+    openapp(); time.sleep(2)
+    for _ in range(4):
+        now = {t: (x, y) for t, x, y in screen()}
+        if "Analyse a video" in now: break
+        if "Back" in now: sh("input tap %d %d" % now["Back"])
+        time.sleep(1)
+    tap("Analyse a video"); time.sleep(2); tap(n); find("Where was the camera?")
 def share(n):
     u = f"content://media/external/video/media/{media_id(n)}"
     say(sh(f"am start -W -n {APP}/.MainActivity -a android.intent.action.SEND -d {u} -t video/mp4 --eu android.intent.extra.STREAM {u} --grant-read-uri-permission").strip().split("\n")[0]); find("Where was the camera?")
