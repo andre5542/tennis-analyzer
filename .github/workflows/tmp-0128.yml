@@ -1,21 +1,16 @@
-name: tmp 0.1.28
+name: tmp everyday
 on:
   push:
     branches: [claude/newer-android-service]
 permissions:
   contents: read
+concurrency:
+  group: tmp
+  cancel-in-progress: true
 jobs:
-  images:
+  build:
     runs-on: ubuntu-latest
-    steps:
-      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "system-images;android-3[567]" | grep x86_64
-  t:
-    strategy:
-      fail-fast: false
-      matrix:
-        api: ["35", "36", "37.0"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,21 +18,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.txt }
-      - run: |
+      - name: Clips
+        run: |
           sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg libgl1 libegl1 libgles2
           pip install -r requirements.txt
-          python samples.py fetch pexels-4902139
-          mkdir -p android/app/src/main/assets out
-          for m in full heavy; do curl -sfL -o android/app/src/main/assets/pose_landmarker_$m.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
+          mkdir -p models android/app/src/main/assets out clips c
+          for m in full heavy; do curl -sfL -o models/pose_landmarker_$m.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
+          cp models/*.task android/app/src/main/assets/
+          python samples.py fetch pexels-4902139 pexels-4902161
+          python android/scripts/make_test_clips.py data/side_sample-pexels-4902139.mp4 clips
+          cp data/side_sample-pexels-4902139.mp4 c/silent.mp4
+          cp data/rear_sample-pexels-4902161.mp4 c/rear.mp4
+          cp clips/side_session.mp4 c/session.mp4
+          cp clips/side_rotated.mp4 c/rotated.mp4
+          # As a phone writes it: HEVC, 60 a second, with sound.
+          ffmpeg -v error -y -i clips/side_session.mp4 -vf "minterpolate=fps=60:mi_mode=blend" -c:v libx265 -x265-params log-level=error -preset ultrafast -crf 22 -g 60 -tag:v hvc1 -pix_fmt yuv420p -c:a copy c/hevc60.mp4
+          ffmpeg -v error -y -stream_loop 7 -i clips/side_session.mp4 -c copy c/long.mp4
+          for f in c/*; do echo $f; ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration -of csv=p=0 $f; done
+      - name: Old and new, one key
+        run: |
           curl -sfL -o out/old.apk https://github.com/andre5542/tennis-analyzer/releases/download/v0.1.28/tennis-0.1.28.apk
-          cd android && ./gradlew --no-daemon :app:assembleRelease -PappVersionCode=29 -PappVersionName=0.1.29
-          cp app/build/outputs/apk/release/app-release-unsigned.apk ../out/new.apk
-      - run: |
+          (cd android && ./gradlew --no-daemon :app:assembleRelease -PappVersionCode=29 -PappVersionName=0.1.29)
           keytool -genkeypair -keystore k.p12 -storetype PKCS12 -alias t -keyalg RSA -keysize 2048 -validity 100 -dname CN=test -storepass testtest
           bt=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
-          $bt/zipalign -f -P 16 4 out/new.apk out/n.apk
-          $bt/apksigner sign --ks k.p12 --ks-pass pass:testtest --out out/new-s.apk out/n.apk
-          $bt/apksigner sign --ks k.p12 --ks-pass pass:testtest --out out/old-s.apk out/old.apk
+          $bt/zipalign -f -P 16 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/n.apk
+          $bt/apksigner sign --ks k.p12 --ks-pass pass:testtest --out c/new.apk out/n.apk
+          $bt/apksigner sign --ks k.p12 --ks-pass pass:testtest --out c/old.apk out/old.apk
+          rm -f c/*.idsig
+      - uses: actions/upload-artifact@v4
+        with: { name: c, path: c/, retention-days: 1 }
+  t:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["35", "36", "37.0"]
+        what: [update, videos, interrupted]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: c, path: c }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -45,11 +67,11 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: ${{ matrix.api == '37.0' && 'google_apis_ps16k' || 'google_apis' }}
+          target: google_apis
           arch: x86_64
           ram-size: 4096M
-          disk-size: 3000M
+          disk-size: 4000M
           cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 android/scripts/tmp_0128.py data/side_sample-pexels-4902139.mp4
+          script: python3 -u android/scripts/tmp_everyday.py ${{ matrix.what }} c
