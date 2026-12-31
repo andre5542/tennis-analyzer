@@ -34,7 +34,7 @@ def gallery(*names):
     sh("mkdir -p /sdcard/Movies")
     for n in names: adb("push", f"{d}/{n}", f"/sdcard/Movies/{n}")
     sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
-def media_id(n): return re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/video/media --projection _id:_display_name --where \"_display_name=\\'{n}\\'\"")).group(1)
+def media_id(n): return re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/video/media --projection _id:_display_name --where \"_display_name='{n}'\"")).group(1)
 def pick(n):
     openapp(); tap("Analyse a video"); time.sleep(2); tap(n); find("Where was the camera?")
 def share(n):
@@ -43,7 +43,9 @@ def share(n):
 def start(angle="From the side"): tap(angle); tap("Find my serves"); time.sleep(3)
 def progress(): return [t for t, _, _ in screen()]
 
-adb("root"); adb("wait-for-device")
+for _ in range(10):
+    adb("root", ok=False); time.sleep(3); adb("wait-for-device")
+    if sh("id -u").strip() == "0": break
 sh("settings put global hide_error_dialogs 1"); sh("settings put system screen_off_timeout 1800000")
 say("Android", sh("getprop ro.build.version.release").strip(), "api", sh("getprop ro.build.version.sdk").strip(), "page", sh("getconf PAGE_SIZE").strip())
 

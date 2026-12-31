@@ -5,8 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tmp
-  cancel-in-progress: true
+  group: tmp-${{ github.sha }}
 jobs:
   build:
     runs-on: ubuntu-latest
