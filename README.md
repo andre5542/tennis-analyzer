@@ -277,6 +277,8 @@ constraint in the whole system.
 | toss height | ✅ | ✅ |
 | toss forward/back | ✅ | ✗ |
 | toss left/right | ✗ | ✅ |
+| ball at contact | in front or behind | left or right |
+| knee bend | ✅ | ✗ |
 | kick-serve flag | ✅ (indirect) | ✅ (direct) |
 | trophy elbow height | ✅ | partial |
 | racket drop depth | ✅ | ✗ |

@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import stature
+from . import pose, stature
 from .videoio import VideoInfo, extract_range
 
 MIN_AREA, MAX_AREA = 8, 400
@@ -244,6 +244,31 @@ class TossMeasurement:
     n_points: int
     residual: float          # px RMS of the parabola fit; sanity check
     rejected: str = ""
+
+
+# The hand comes towards the net on its way up to the ball. Not after contact:
+# at full reach it is already crossing back over the body.
+UPSWING_S = 0.12
+
+
+def netward(serves: list[tuple], right_handed: bool = True) -> int:
+    """Which way the net is in a side view: +1 to the right of the picture, -1
+    to the left, 0 when the serves do not agree. `serves` is (track, contact
+    frame) for each one. The phone's `Toss.netward` is the same.
+    """
+    hand = pose.R_WRIST if right_handed else pose.L_WRIST
+    went = []
+    for tr, contact in serves:
+        i = contact - tr.start_frame
+        j = i - int(np.rint(UPSWING_S * tr.fps))
+        if j >= 0 and i < tr.n_frames:
+            went.append(float(tr.xy[i, hand, 0] - tr.xy[j, hand, 0]))
+    right, left = sum(d > 0 for d in went), sum(d < 0 for d in went)
+    if right and right >= 3 * left:
+        return 1
+    if left and left >= 3 * right:
+        return -1
+    return 0
 
 
 def frames_for(info: VideoInfo, start_frame: int, n_frames: int, work_dir,

@@ -2938,6 +2938,104 @@ def test_analyse_passes_the_hand_to_every_stage() -> None:
           f"not told: {missed}")
 
 
+def test_the_page_shows_the_knees_and_where_the_ball_was_met() -> None:
+    """A made-up session through report.build, seen from each camera."""
+    import contextlib
+    import copy
+    import csv
+    import io
+    import json
+
+    import fixtures
+    import index
+    import metrics
+    import report
+    from tennis import ball, events
+
+    def track(n: int, mirror: bool):
+        tr, contact = fixtures._synth_serve(60.0, seed=n)
+        tr = copy.copy(tr)
+        tr.serve_index, tr.start_frame = n, 1000 * n
+        if mirror:
+            tr.xy = tr.xy * np.float32([-1, 1]) + np.float32([1080, 0])
+        return tr, 1000 * n + contact
+
+    saved = report.ROOT
+    quiet = contextlib.redirect_stdout(io.StringIO())
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            report.ROOT = Path(tmp)
+
+            def page(stem: str, angle: str, mirror: bool = False):
+                out = Path(tmp) / "output" / stem
+                out.mkdir(parents=True)
+                made = [track(n, mirror) for n in range(1, 7)]
+                pose.save([t for t, _ in made], Path(tmp) / "cache" / stem / "pose.npz")
+                with (out / "serves.csv").open("w") as fh:
+                    fh.write("index,frame,time\n")
+                    fh.writelines(f"{t.serve_index},{c},{c / 60}\n" for t, c in made)
+                # The ball half a torso to the right of the picture's middle of
+                # the body at contact; on serve 6 the toss was not tracked.
+                with (out / "toss.csv").open("w") as fh:
+                    fh.write("serve,apex_height_m,apex_x_torso,x_at_contact_torso,"
+                             "px_per_m,rejected\n")
+                    fh.writelines(f"{n},0.4,0.6,{0.5 + n / 100},300,\n" for n in range(1, 6))
+                    fh.write("6,,,,,poor-fit\n")
+                info = types.SimpleNamespace(stem=stem, angle=angle, fps=60.0,
+                                             width=1080, height=1920)
+                args = types.SimpleNamespace(
+                    left_handed=False, reject="", frames=False, no_annotate=True,
+                    rebuild=False, no_export=True, lead=1.0, trail=0.3,
+                    overlay=False, width=400)
+                with quiet:
+                    html = report.build(info, args).read_text()
+                rows = list(csv.DictReader((out / "serve_metrics.csv").open()))
+                return html, rows, json.loads((out / "summary.json").read_text()), made
+
+            html, rows, side, made = page("side_20300101_1000", "side")
+            check("every made-up serve is on the page", len(rows) == 6, str(len(rows)))
+            knees = [float(r["knee"]) for r in rows]
+            # The same number metrics.csv has for the same serve.
+            tr, contact = made[0]
+            ev = events.detect(tr, contact)
+            m = {k: [] for k in metrics.METRIC_KEYS}
+            metrics.serve_values(tr, ev, True, None, None, None, m)
+            check("the knee bend is the one in metrics.csv",
+                  abs(knees[0] - m["min_knee_ang"][0]) < 1e-6
+                  and all(60 < k < 175 for k in knees), str(knees))
+            net = ball.netward([(t, events.detect(t, c).frames["contact"]) for t, c in made])
+            check("the net is where the hand goes on its way up", abs(net) == 1)
+            check("the ball is in front, counted towards the net",
+                  [r["front"] for r in rows][:2] == [str(0.51 * net), str(0.52 * net)]
+                  and rows[5]["front"] == "", str([r["front"] for r in rows]))
+            check("the side page has both columns, and not the other camera's",
+                  'data-k="front"' in html and 'data-k="knee"' in html
+                  and 'data-k="across"' not in html and "across" not in side["metrics"])
+            check("the front page has them", all(
+                w in index.build([side]) for w in ("deepest knee bend", "ball in front at contact")))
+
+            _, turned, _, _ = page("side_20300102_1000", "side", mirror=True)
+            check("filmed from the other side of the court, the sign turns",
+                  float(turned[0]["front"]) == -float(rows[0]["front"]))
+
+            html, rows, rear, _ = page("rear_20300101_1000", "rear")
+            check("from behind it is how far across, and no knee",
+                  rows[0]["across"] == "0.51" and not rows[0]["front"] and not rows[0]["knee"]
+                  and 'data-k="across"' in html and 'data-k="knee"' not in html
+                  and "knee" not in rear["metrics"], str(rows[0]))
+    finally:
+        report.ROOT = saved
+
+    # Which way is better is not known for the ball, so a change is only said.
+    m = lambda v: {"front": {"median": v, "iqr": 0.02, "n": 20}}  # noqa: E731
+    moved = index._delta_cell("front", {"metrics": m(0.9)}, {"metrics": m(0.3)})
+    same = index._delta_cell("front", {"metrics": m(0.31)}, {"metrics": m(0.3)})
+    check("a change without a better way is neither green nor red",
+          "neither better nor worse" in moved and "up" not in moved and "down" not in moved
+          and "margin of error" in same, moved)
+    check("serves that do not agree have no side for the net", ball.netward([]) == 0)
+
+
 def test_correlate_against_a_word() -> None:
     """--against outcome died on float("fault")."""
     import contextlib
@@ -3073,6 +3171,7 @@ def main() -> int:
     print("              ");         test_the_height_checks_the_toss_and_stands_in_for_it()
     print("corrected outcomes");     test_a_corrected_outcome_outlives_the_next_analysis()
     print("which hand");             test_analyse_passes_the_hand_to_every_stage()
+    print("knees and contact");      test_the_page_shows_the_knees_and_where_the_ball_was_met()
     print("correlate");              test_correlate_against_a_word()
     print("export notes");           test_the_export_says_what_is_true_of_this_session()
     print("speed warnings");         test_an_unbelievable_speed_is_flagged_in_every_saved_file()

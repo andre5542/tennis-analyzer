@@ -69,6 +69,26 @@ def _angle(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
     return float(np.degrees(np.arccos(np.clip(v1 @ v2 / (n1 * n2), -1, 1))))
 
 
+def deepest_knee(xy: np.ndarray, contact: int, fps: float,
+                 rh: bool) -> float | None:
+    """The smallest knee angle of the swing, on smoothed landmarks.
+
+    Over the SWING ONLY: over the whole pose window it would change meaning
+    whenever the window does. 1.3 s before contact matches the toss-arm search
+    below; +0.5 s carries the landing without reaching the walk to the next
+    ball. Any extremum-over-window metric added here needs its own bounds for
+    the same reason -- the window is not a scope.
+    """
+    hip, knee, ankle = ((pose.R_HIP, pose.R_KNEE, pose.R_ANKLE) if rh
+                        else (pose.L_HIP, pose.L_KNEE, pose.L_ANKLE))
+    lo = max(0, contact - int(round(1.3 * fps)))
+    hi = min(len(xy), contact + int(round(0.5 * fps)) + 1)
+    hips, knees, ankles = xy[:, hip], xy[:, knee], xy[:, ankle]
+    angs = [_angle(hips[i], knees[i], ankles[i]) for i in range(lo, hi)
+            if np.all(np.isfinite([hips[i], knees[i], ankles[i]]))]
+    return min(angs) if angs else None
+
+
 def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
     """Append one accepted serve's values to `m`, keyed by metric name.
 
@@ -186,22 +206,9 @@ def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
         if dy > 0:
             m["trophy_trunk_tilt"].append(float(np.degrees(np.arctan2(abs(dx), dy))))
 
-    # Deepest knee bend, searched over the SWING ONLY.
-    #
-    # Over the whole pose window it would change meaning whenever the window
-    # does.
-    #
-    # 1.3 s before contact matches the toss-arm search above; +0.5 s
-    # carries the landing without reaching the walk to the next ball.
-    # Any extremum-over-window metric added here needs its own bounds for
-    # the same reason -- the window is not a scope.
-    lo = max(0, idx("contact") - int(round(1.3 * tr.fps)))
-    hi = min(tr.n_frames, idx("contact") + int(round(0.5 * tr.fps)) + 1)
-    hips, knees, ankles = xy[:, HIP], xy[:, KNEE], xy[:, ANKLE]
-    angs = [_angle(hips[i], knees[i], ankles[i]) for i in range(lo, hi)
-            if np.all(np.isfinite([hips[i], knees[i], ankles[i]]))]
-    if angs:
-        m["min_knee_ang"].append(min(angs))
+    bend = deepest_knee(xy, idx("contact"), tr.fps, rh)
+    if bend is not None:
+        m["min_knee_ang"].append(bend)
 
 
 def warnings_for(m: dict[str, list[float]], torso_px: float,
