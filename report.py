@@ -29,7 +29,7 @@ import numpy as np
 
 from tennis import crop as cropmod
 from tennis import ball as ballmod
-from tennis import (events, gesture, overlay, pose, provenance, racket,
+from tennis import (events, gesture, legs, overlay, pose, provenance, racket,
                     readings, serve_type, session, stats, videoio)
 from metrics import _angle, deepest_knee
 from outcomes import by_hand
@@ -384,6 +384,8 @@ def build(info, args) -> Path:
                   pose.L_HIP, pose.R_HIP, pose.L_WRIST, pose.R_WRIST,
                   *pose.SKELETON_JOINTS}:
             xy[:, j] = events._smooth(tr.xy[:, j])
+        for hip, knee, ankle in zip(*legs.PAIRS[:3]):
+            legs.without_lost(xy, tr.xy, hip, knee, ankle)
 
         def at(name, j):
             if name not in ev.frames:

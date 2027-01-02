@@ -1132,6 +1132,72 @@ def _stature_fixtures() -> dict:
     return {"scale": stature.scale([400.0, 420.0, 410.0], 1.78), "cases": cases}
 
 
+def turning(name: str, fps: float = 30.0) -> tuple[pose.PoseTrack, np.ndarray]:
+    """Somebody who turns on the spot for 1.5 s, as the pose model sees it, and
+    where their legs (hip to ankle) really were. What `name` says happens
+    half-way: see `_legs_fixtures`. Also used by test_pipeline.py."""
+    rng = np.random.default_rng(sum(map(ord, name)))
+    n, mid, k = int(1.5 * fps), int(0.7 * fps), fps / 30
+    where = {11: (535, 250), 12: (465, 250), 23: (522, 352), 24: (478, 352),
+             25: (535, 425), 26: (462, 428), 27: (545, 500), 28: (455, 503)}
+    true = np.full((n, 33, 2), np.nan)
+    for j, at in where.items():
+        true[:, j] = at
+    t = np.arange(n)
+    went = np.clip((t - mid) / (4 * k), 0, 1)[:, None]        # 0 before, 1 after
+    legs_ = [23, 24, 25, 26, 27, 28]
+    other = [24, 23, 26, 25, 28, 27]
+    if name in ("jumps", "steps off"):
+        # Off the ground the turn is real, and the legs change sides with it.
+        after = (t - mid) * (20 / k) * (t > mid)
+        if name == "jumps":
+            true[:, legs_] += (true[:, other] - true[:, legs_]) * went[..., None]
+            true[:, legs_ + [11, 12], 1] -= np.minimum(after, 60)[:, None]
+        seen = true.copy()
+        if name == "steps off":        # tangled on the ground, and then away
+            half = np.clip((t - mid) / (3 * k), 0, 1)[:, None] * 0.45
+            seen[:, legs_] += (true[:, other] - true[:, legs_]) * half[..., None]
+            gone = t > mid + 4 * k
+            seen[gone] += np.column_stack([after, -after / 4])[gone][:, None]
+            true = seen.copy()
+    elif name == "one foot drawn up":  # the back foot slides, the front one stays
+        true[:, [26, 28], 0] += 60 * went
+        seen = true.copy()
+    else:
+        seen = true.copy()
+        amount = {"changed over": went, "at once": (went > 0) * 1.0,
+                  "and back": 0.5 * np.exp(-(((t - mid) / (2 * k)) ** 2))[:, None],
+                  "over and back again": went * (t < mid + 12 * k)[:, None]}[name]
+        seen[:, legs_] += (true[:, other] - true[:, legs_]) * amount[..., None]
+    seen = np.round(seen + rng.normal(0, 1.0, seen.shape), 1)
+    vis = np.where(np.isfinite(seen[..., 0]), 0.9, 0.0)
+    return (pose.PoseTrack(1, 100, fps, seen.astype(np.float32),
+                           vis.astype(np.float32), (0, 0, 0, 0)), true)
+
+
+def _legs_fixtures() -> dict:
+    """Legs that change places under a turning player: `legs.mend`."""
+    from tennis import legs
+
+    def line(xy, digits):      # a number a line would make this file 20,000 long
+        return " ".join("nan" if not np.isfinite(v) else f"{v:.{digits}f}"
+                        for v in xy.ravel())
+
+    joints = (11, 12, 23, 24, 25, 26, 27, 28)
+    cases = []
+    for name, fps in (("changed over", 30.0), ("changed over", 59.94),
+                      ("at once", 30.0), ("and back", 30.0),
+                      ("over and back again", 30.0), ("steps off", 30.0),
+                      ("jumps", 30.0), ("one foot drawn up", 30.0)):
+        tr, _ = turning(name, fps)
+        got = legs.mend(tr)
+        cases.append({"name": f"{name}, {fps:g}", "fps": fps,
+                      "xy": {str(j): line(tr.xy[:, j], 1) for j in joints},
+                      "expected": {str(j): line(got.xy[:, j], 2) for j in joints[2:]},
+                      "unseen": np.flatnonzero(got.visibility[:, 28] == 0).tolist()})
+    return {"cases": cases}
+
+
 def build_dsp_fixtures(out_dir: Path) -> list[Path]:
     written = []
     written.append(_write(out_dir / "dsp" / "butterworth.json",
@@ -1165,6 +1231,7 @@ def build_dsp_fixtures(out_dir: Path) -> list[Path]:
     written.append(_write(out_dir / "pose" / "motion_roi.json",
                           _motion_roi_fixtures()))
     written.append(_write(out_dir / "pose" / "stature.json", _stature_fixtures()))
+    written.append(_write(out_dir / "pose" / "legs.json", _legs_fixtures()))
     written.append(_write(out_dir / "pose" / "readings.json",
                           _readings_fixtures()))
     return written

@@ -434,8 +434,10 @@ def analyse_clip(info: VideoInfo, model_path: str | Path,
                      fps=info.fps, xy=xy, visibility=vis, roi=roi)
 
 
-def save(tracks: list[PoseTrack], dest: Path, model: str = "full") -> Path:
-    """Persist tracks, padding to a common length.
+def save(tracks: list[PoseTrack], dest: Path, model: str = "full",
+         mended: bool = False) -> Path:
+    """Persist tracks, padding to a common length. `mended` when their legs have
+    been told apart already (tennis/legs.py).
 
     Windows near either end of a video come back short -- a serve 0.4 s from
     the final frame cannot yield a full window -- so track lengths differ and
@@ -460,7 +462,7 @@ def save(tracks: list[PoseTrack], dest: Path, model: str = "full") -> Path:
         start_frame=np.array([t.start_frame for t in tracks]),
         n_frames=np.array([t.n_frames for t in tracks]),
         roi=np.array([t.roi for t in tracks]),
-        fps=tracks[0].fps, roi_pad=ROI_PAD, model=model,
+        fps=tracks[0].fps, roi_pad=ROI_PAD, model=model, mended=mended,
         xy=np.stack([pad(t.xy, np.nan) for t in tracks]),
         visibility=np.stack([pad(t.visibility, 0.0) for t in tracks]),
     )
@@ -485,6 +487,12 @@ def current(path: Path, angle: str = "side") -> bool:
         return False
     z = np.load(path)
     return "roi_pad" in z and float(z["roi_pad"]) == ROI_PAD
+
+
+def mended(path: Path) -> bool:
+    """Have the legs in this cache been through `legs.mend`?"""
+    z = np.load(path)
+    return "mended" in z and bool(z["mended"])
 
 
 def load(path: Path) -> list[PoseTrack]:

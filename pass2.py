@@ -22,7 +22,7 @@ import numpy as np
 
 import metrics
 from tennis import crop as cropmod
-from tennis import (events, pose, provenance, racket, readings, serve_type,
+from tennis import (events, legs, pose, provenance, racket, readings, serve_type,
                     session, sheets, timing, videoio)
 
 ROOT = Path(__file__).parent
@@ -81,7 +81,7 @@ def read_again(info, tracks, serves, args, clock, dest) -> list:
         for part in pose.analyse_windows(
                 info, [(i, *readings.window(first[i][1], info.fps, k))
                        for i in again], args.model):
-            whole = readings.splice(full[part.serve_index], part)
+            whole = readings.splice(full[part.serve_index], legs.mend(part))
             v, _ = values(whole)
             if v:
                 seen[part.serve_index].append(v)
@@ -151,6 +151,10 @@ def main() -> int:
             print("  ! from an older version, so not comparable with new "
                   "sessions; run without --no-pose")
         tracks = pose.load(pose_cache)
+        if pose.current(pose_cache, info.angle) and not pose.mended(pose_cache):
+            # Read before legs.py was there. Nothing has to be read again for it.
+            tracks = [legs.mend(t) for t in tracks]
+            pose.save(tracks, pose_cache, pose.model_used(pose_cache), mended=True)
         wanted = {int(s["index"]) for s in serves}
         tracks = [t for t in tracks if t.serve_index in wanted]
         clock = clock_of(info, tracks, serves, args, out_dir, cache_dir / "_ball")
@@ -168,12 +172,13 @@ def main() -> int:
             progress=lambda i, n: print(f"\r    {i}/{n}", end="", flush=True),
             checkpoint=lambda ts: pose.save(ts, pose_cache, model))
         print(f"\r    done in {time.time()-t0:.0f}s")
+        tracks = [legs.mend(t) for t in tracks]
         clock = clock_of(info, tracks, serves, args, out_dir, cache_dir / "_ball")
         t0 = time.time()
         tracks = read_again(info, tracks, serves, args, clock,
                             out_dir / "readings.csv")
         print(f"    done in {time.time()-t0:.0f}s")
-        pose.save(tracks, pose_cache, model)
+        pose.save(tracks, pose_cache, model, mended=True)
 
     if not tracks:
         print("  no pose tracks", file=sys.stderr)

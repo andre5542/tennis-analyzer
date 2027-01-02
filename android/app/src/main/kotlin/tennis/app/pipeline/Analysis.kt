@@ -22,6 +22,7 @@ import tennis.engine.events.Events
 import tennis.engine.events.Timing
 import tennis.engine.metrics.Metrics
 import tennis.engine.pose.Landmark
+import tennis.engine.pose.Legs
 import tennis.engine.pose.PoseTrack
 import tennis.engine.pose.Readings
 import tennis.engine.pose.Stature
@@ -139,7 +140,7 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
                 pose.window(c.index, max(0, c.frame - before), total) {
                     check()
                     progress(Stage.WATCH, FIRST * (i + min(1f, ++tick / (2f * total))) / candidates.size)
-                }
+                }?.let(Legs::mend)      // after PosePass has kept the raw reading
             } }
             // Which picture is contact. A silent clip's candidates are contact itself: no sound had to travel.
             val delay = if (clip.hasAudio) delay(clip, candidates.zip(first), footage, rh, check) else null
@@ -164,7 +165,7 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
                         third += k
                         val (from, count) = Readings.window(ev.contact, fps, k)
                         val part = pose.window(c.index, from, count, again = track, tick = check) ?: break
-                        val other = Readings.splice(track, part)
+                        val other = Readings.splice(track, Legs.mend(part))
                         val e = Events.detect(other, at, rightHanded = rh, audioOffset = 0)
                         val v = Metrics.serve(other, e, rh)
                         if (v.isNotEmpty()) { whole.add(other to e); values.add(v) }
@@ -291,7 +292,8 @@ class Analysis(private val context: Context, private val store: SessionStore, pr
         // 2: the pose crop holds the hand at contact (MotionRoi.PAD). 3: the moving ball is no longer
         // seen half a picture late (BallPixels.moved). 4: a larger pose model from behind. 5: contact
         // is timed by the ball, not by a fixed delay (Timing), and the racket drop hangs on it.
-        const val ALGO_VERSION = 5
+        // 6: the legs no longer change places when the player turns with both feet down (Legs).
+        const val ALGO_VERSION = 6
 
         const val BEFORE_S = 2.5
         // The desktop keeps 5 s after contact, for hand signals this app does not read. Everything

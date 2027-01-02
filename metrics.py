@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tennis import (ball, events, pose, racket, readings, session, stats,
+from tennis import (ball, events, legs, pose, racket, readings, session, stats,
                     videoio)
 
 ROOT = Path(__file__).parent
@@ -109,6 +109,7 @@ def serve_values(tr, ev, rh: bool, rk, racket_frame, px_per_m, m: dict) -> None:
     for j in {S, E, W, OPP_S, HIP, KNEE, ANKLE, pose.NOSE,
               pose.L_SHOULDER, pose.R_SHOULDER, pose.L_HIP, pose.R_HIP}:
         xy[:, j] = events._smooth(tr.xy[:, j])
+    legs.without_lost(xy, tr.xy, HIP, KNEE, ANKLE)
     idx = lambda name: ev.frames[name] - tr.start_frame  # noqa: E731
 
     def at(name, j):

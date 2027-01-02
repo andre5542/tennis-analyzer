@@ -2,6 +2,7 @@ package tennis.engine.metrics
 
 import tennis.engine.events.Events
 import tennis.engine.pose.Landmark
+import tennis.engine.pose.Legs
 import tennis.engine.pose.PoseTrack
 import kotlin.math.abs
 import kotlin.math.acos
@@ -97,6 +98,8 @@ object Metrics {
             sm[lm] = Events.smooth(track, lm)
         }
         val n = track.nFrames
+        // Smoothing fills every gap: right for a picture the model missed, wrong for a leg it lost.
+        for (lm in listOf(knee, ankle)) for (i in 0 until n) if (Legs.lost(track, i, hip, lm)) sm.getValue(lm)[i].fill(Double.NaN)
         val start = track.startFrame
         fun idx(name: String) = ev.frames.getValue(name) - start
         fun at(name: String, lm: Int): DoubleArray {

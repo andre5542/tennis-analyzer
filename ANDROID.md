@@ -33,6 +33,9 @@ files are the desktop's (`serves.csv`, `checkpoints.csv`, `serve_metrics.csv`,
 2. Pose runs only on a window around each candidate.
 3. Checkpoints (trophy, racket drop, contact, follow-through) and metrics follow
    the desktop's rules. A silent clip finds its serves from pose.
+   A player who turns with both feet down has their legs taken for each other by
+   the model; `Legs.kt` puts them back, or takes them out when nobody can say
+   where they were.
 4. Each accepted serve is read again, a third time when the two readings
    disagree, and the most central one is kept. What they differ by is the margin
    shown beside each number. It adds about two thirds to the pose time.
