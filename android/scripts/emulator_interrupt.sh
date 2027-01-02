@@ -18,6 +18,7 @@ within() {      # seconds, then what must become true
       say "never: $*"; in_app "ls -lR files/work; cat files/work/queue.json" || true
       adb exec-out screencap -p > $shots/r-lost.png
       adb logcat -d -s Analysis:* AnalyseService:* Jobs:* AndroidRuntime:E ActivityManager:* | tail -80
+      echo '== crash buffer'; adb logcat -d -b crash | tail -90
       exit 1
     fi
     sleep 0.5
