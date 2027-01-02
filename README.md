@@ -391,6 +391,11 @@ The reasons and measurements behind these are in `FILMING.md`.
   accelerate like a falling ball. `toss.py --no-fill` turns it off. `--bright`
   adds a detector for grey streaks on a black sky; it is off by default because
   it has been tried on very little night footage.
+- **The legs are kept apart.** When you turn into the ball with both feet on the
+  ground, the pose model takes one leg for the other and draws both in the
+  middle on the way (`tennis/legs.py`). Feet on the ground cannot do that, so the
+  legs are drawn where the feet stood. When the feet then leave and nobody can say
+  where a leg was, that picture has none, and no number is read from it.
 - **Every reading has a margin, and a change has to beat it.** The same pictures
   give slightly different landmarks when the pose tracker starts elsewhere, so
   each serve is read twice, and a third time when the two disagree; the reading
@@ -522,6 +527,7 @@ tennis/
   motion.py      whole-video motion trace
   segment.py     cluster transients into serves, locate contact
   pose.py        MediaPipe over windows, with landmark cache
+  legs.py        the two legs told apart when the player turns on the spot
   events.py      checkpoint detection
   crop.py        scale-normalised portrait crops
   ball.py        toss arc tracking and measurement (motion + colour)

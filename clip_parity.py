@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 
 import metrics
-from tennis import (audio, ball, events, motion, pose, segment, stature, timing,
+from tennis import (audio, ball, events, legs, motion, pose, segment, stature, timing,
                     videoio)
 
 ROOT = Path(__file__).parent
@@ -95,6 +95,7 @@ def desktop(clip: Path, angle: str, right_handed: bool,
         tracks = pose.analyse_windows(
             info, [(c.index, max(0, c.frame - n0) + shift, total - shift)
                    for c in found], model)
+        tracks = [legs.mend(t) for t in tracks]
         if info.has_audio and not shift:
             heard = {c.index: c.time + info.audio_start for c in found}
             with tempfile.TemporaryDirectory() as tmp:

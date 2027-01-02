@@ -2169,6 +2169,71 @@ def test_toss_that_leaves_the_frame_still_gives_a_scale() -> None:
               ball.scale_from_toss_csv(p) is None)
 
 
+def test_legs_do_not_change_places_on_the_ground() -> None:
+    """A player who turns with both feet down has their legs exchanged by the
+    model, and drawn on top of each other on the way: right at contact."""
+    from fixtures import turning
+    from tennis import legs
+    ankles, hitting = [pose.L_ANKLE, pose.R_ANKLE], [pose.R_HIP, pose.R_KNEE, pose.R_ANKLE]
+
+    def off(tr, true, js=ankles):      # the worst distance from where they were, px
+        return float(np.nanmax(np.linalg.norm(tr.xy[:, js] - true[:, js], axis=2)))
+
+    for name in ("changed over", "at once", "and back", "over and back again"):
+        for fps in (30.0, 59.94):
+            tr, true = turning(name, fps)
+            raw = tr.xy.copy()
+            got = legs.mend(tr)
+            check(f"{name} at {fps:g}: the feet are where they stood",
+                  off(tr, true) > 30 and off(got, true) < 14,
+                  f"{off(tr, true):.0f} px -> {off(got, true):.0f} px")
+            check("  and the knee and hip go with them", off(got, true, hitting) < 14,
+                  f"{off(got, true, hitting):.0f} px")
+            check("  and what was read is left alone",
+                  np.array_equal(tr.xy, raw, equal_nan=True))
+            check("  and a second time changes nothing",
+                  np.allclose(legs.mend(got).xy, got.xy, equal_nan=True))
+
+    for name in ("jumps", "one foot drawn up"):
+        for fps in (30.0, 59.94):
+            tr, _ = turning(name, fps)
+            check(f"{name} at {fps:g}: a real move is not touched",
+                  np.array_equal(legs.mend(tr).xy, tr.xy, equal_nan=True))
+
+    # Tangled, and then gone: nobody knows where the legs were.
+    tr, _ = turning("steps off")
+    got = legs.mend(tr)
+    lost = np.flatnonzero(np.isnan(got.xy[:, pose.R_ANKLE, 0]))
+    check("legs nobody can place are taken out", 1 <= len(lost) <= 8, str(lost))
+    check("  and are not seen either", (got.visibility[lost][:, ankles] == 0).all())
+    check("  while the hips stay", np.isfinite(got.xy[lost, pose.R_HIP]).all())
+
+
+def test_a_lost_leg_gives_no_number() -> None:
+    """Smoothing fills gaps, so a leg that was refused came back as a guess."""
+    import metrics
+    tr, ev = _serve_with_legs()
+    whole = {k: [] for k in metrics.METRIC_KEYS}
+    metrics.serve_values(tr, ev, True, None, None, None, whole)
+    check("with both legs there is a lean at contact", len(whole["contact_x_lean"]) == 1)
+    i = ev.contact - tr.start_frame
+    tr.xy[i - 1:i + 2, [pose.R_KNEE, pose.R_ANKLE]] = np.nan
+    less = {k: [] for k in metrics.METRIC_KEYS}
+    metrics.serve_values(tr, ev, True, None, None, None, less)
+    check("without the leg there is none", less["contact_x_lean"] == [])
+    check("and the other numbers stand",
+          less["contact_wrist_h"] == whole["contact_wrist_h"]
+          and len(less["min_knee_ang"]) == 1)
+
+
+def _serve_with_legs():
+    from fixtures import _synth_serve
+    tr, contact = _synth_serve(30, seed=71)
+    ev = events.detect(tr, tr.start_frame + contact, right_handed=True,
+                       audio_offset=0)
+    return tr, ev
+
+
 def _figure(T: int = 60, knee: float = 0.0, lean: float = 0.0, fps: float = 30.0,
             leg_seen: float = 0.9) -> pose.PoseTrack:
     """A side-on body whose segments add up to 300 px, bent at the knee and the
@@ -3256,6 +3321,8 @@ def main() -> int:
     print("toss off-frame");         test_toss_that_leaves_the_frame_still_gives_a_scale()
     print("              ");         test_toss_leaving_frame_judged_by_its_own_apex()
     print("              ");         test_a_toss_lost_mid_picture_did_not_leave_the_frame()
+    print("legs");                   test_legs_do_not_change_places_on_the_ground()
+    print("    ");                   test_a_lost_leg_gives_no_number()
     print("readings");               test_a_serve_is_read_again_and_the_odd_reading_loses()
     print("              ");         test_landmarks_from_a_narrower_box_are_not_mixed_in()
     print("              ");         test_still_ball_filter_is_opt_in()

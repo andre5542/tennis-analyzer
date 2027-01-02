@@ -101,6 +101,12 @@ Pose
   too straight without a word. Look at the skeleton on the picture before
   calling a wobble noise. Landmarks from before are read again
   (`pose.current`), and nothing compares across the two boxes.
+- The model's legs follow the shoulders. A player who turns with both feet down had
+  the left leg taken for the right just after contact, and both drawn on top of each
+  other on the way. `legs.mend` (`Legs.kt`) goes by the ground: two feet on it cannot
+  both slide towards each other. A jump is a real turn and is left alone. Everything
+  that reads pose for a serve has to go through it, and a leg it took out must not
+  come back from `events._smooth` (`legs.without_lost`).
 - From behind, pose runs MediaPipe's larger model (`pose.MODEL_OF_ANGLE`): the
   usual one follows the tossing arm when the racket arm passes behind the head.
   Nothing compares across the two models either. Two others were tried on the
