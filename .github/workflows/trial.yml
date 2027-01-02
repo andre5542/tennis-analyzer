@@ -14,7 +14,7 @@ on:
     branches: [trial/legs]
 
 concurrency:
-  group: emulator-${{ github.ref }}-${{ github.event.label.name }}
+  group: trial-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -30,9 +30,15 @@ jobs:
         # saw that no phone newer than it could analyse anything.
         api: [36]
         take: [1, 2]
+        code: [main, claude/legs-stay-apart]
     timeout-minutes: 40       # the slowest good run took 37 with three others beside it, most take 20
     steps:
       - uses: actions/checkout@v4
+        with: {ref: trial/legs, path: trial}
+      - run: cp trial/android/scripts/emulator_interrupt.sh /tmp/ && rm -rf trial
+      - uses: actions/checkout@v4
+        with: {ref: "${{ matrix.code }}"}
+      - run: cp /tmp/emulator_interrupt.sh android/scripts/
       - name: Free disk space
         # The emulator's userdata partition did not fit on the runner's free
         # disk.
@@ -138,7 +144,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trial-screens-${{ matrix.take }}
+          name: trial-screens-${{ matrix.take }}-${{ matrix.code == 'main' && 'main' || 'legs' }}
           path: out/screens/
           retention-days: 14
           if-no-files-found: ignore
